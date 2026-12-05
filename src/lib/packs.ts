@@ -216,7 +216,7 @@ export function modeKey(packId: PackId, modeId: GameModeId): string {
 
 export function isCountryMastered(progress: CountryProgress | undefined): boolean {
   if (!progress) return false;
-  return progress.weakWeight === 0 && (progress.streak >= 2 || progress.correct >= 3);
+  return progress.correct >= 1 && progress.weakWeight === 0;
 }
 
 export function getWeakSpotCountries(

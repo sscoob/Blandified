@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -8,6 +8,7 @@ import {
   Settings,
   X,
 } from 'lucide-react';
+import { flagUrl } from '../data/countries';
 import { buildPrioritizedQueue } from '../lib/quiz';
 import { playSound } from '../lib/sound';
 import type { Country, CountryProgress } from '../types';
@@ -47,12 +48,29 @@ export function FlashcardsView({
 
   const startXRef = useRef<number | null>(null);
   const draggedRef = useRef(false);
+  const ratingLockRef = useRef(false);
 
   const card = useMemo(() => deck[index] ?? null, [deck, index]);
-  const done = index >= deck.length;
+  const done = deck.length > 0 && index >= deck.length;
+
+  // Preload next 3 cards' flag SVGs so card transitions have zero blank-box flash
+  useEffect(() => {
+    for (let offset = 0; offset < 4; offset++) {
+      const nextCard = deck[index + offset];
+      if (!nextCard) continue;
+      const img = new Image();
+      img.src = flagUrl(nextCard.code);
+    }
+  }, [deck, index]);
+
+  // Reset rating lock whenever card index advances
+  useEffect(() => {
+    ratingLockRef.current = false;
+  }, [index]);
 
   const rate = (known: boolean) => {
-    if (!card) return;
+    if (!card || ratingLockRef.current) return;
+    ratingLockRef.current = true;
     onRateCard(card.code, known);
     playSound(known ? 'correct' : 'wrong', soundEnabled);
     if (known) setKnownCount((n) => n + 1);
@@ -63,6 +81,7 @@ export function FlashcardsView({
   };
 
   const restart = () => {
+    ratingLockRef.current = false;
     setDeck(buildPrioritizedQueue(packCountries, progressMap));
     setIndex(0);
     setFlipped(false);
@@ -97,6 +116,44 @@ export function FlashcardsView({
     setDragX(0);
   };
 
+  if (deck.length === 0) {
+    return (
+      <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
+        <div className="mx-auto flex h-full w-full max-w-md flex-col justify-between px-4 safe-top safe-bottom">
+          <header className="flex items-center justify-between pt-1">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back"
+              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+              style={{ border: '1px solid var(--border-card)' }}
+            >
+              <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
+            </button>
+            <span className="text-xs font-medium text-[var(--text-muted)]">{packTitle}</span>
+            <div className="w-9" />
+          </header>
+          <div className="surface-static rounded-2xl p-6 text-center">
+            <p className="text-sm font-medium">No cards in this deck</p>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              Pick a pack with countries to study flashcards.
+            </p>
+          </div>
+          <div className="pb-2">
+            <button
+              type="button"
+              onClick={onBack}
+              className="btn-press w-full rounded-2xl bg-[var(--surface)] py-3 text-sm font-medium"
+              style={{ border: '1px solid var(--border-card)' }}
+            >
+              Back
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   if (done || !card) {
     return (
       <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
@@ -107,7 +164,7 @@ export function FlashcardsView({
               onClick={onBack}
               aria-label="Back"
               className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
-              style={{ border: '1px solid var(--border)' }}
+              style={{ border: '1px solid var(--border-card)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
             </button>
@@ -145,7 +202,7 @@ export function FlashcardsView({
               type="button"
               onClick={onBack}
               className="btn-press w-full rounded-2xl bg-[var(--surface)] py-3 text-sm font-medium text-[var(--text)]"
-              style={{ border: '1px solid var(--border)' }}
+              style={{ border: '1px solid var(--border-card)' }}
             >
               Back to Pack
             </button>
@@ -165,14 +222,14 @@ export function FlashcardsView({
             onClick={onBack}
             aria-label="Back"
             className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
-            style={{ border: '1px solid var(--border)' }}
+            style={{ border: '1px solid var(--border-card)' }}
           >
             <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
           </button>
 
           <div
             className="flex items-center rounded-xl bg-[var(--surface)] p-0.5 text-xs"
-            style={{ border: '1px solid var(--border)' }}
+            style={{ border: '1px solid var(--border-card)' }}
           >
             <button
               type="button"
@@ -215,7 +272,7 @@ export function FlashcardsView({
               onClick={onOpenSettings}
               aria-label="Open Settings"
               className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
-              style={{ border: '1px solid var(--border)' }}
+              style={{ border: '1px solid var(--border-card)' }}
             >
               <Settings className="h-4 w-4" strokeWidth={1.75} />
             </button>
@@ -230,7 +287,7 @@ export function FlashcardsView({
           />
         </div>
 
-        {/* Swipeable / Tappable Flashcard */}
+        {/* Swipeable / Tappable Flashcard (clean non-glitchy iOS flip) */}
         <main className="flex min-h-0 flex-1 items-center justify-center py-1">
           <div
             role="button"
@@ -251,7 +308,7 @@ export function FlashcardsView({
                 setFlipped((f) => !f);
               }
             }}
-            className="surface-static relative flex h-full max-h-[500px] w-full flex-col items-center justify-between overflow-hidden rounded-3xl p-5 transition-transform duration-150"
+            className="surface-static answer-card-sheen relative flex h-full max-h-[500px] w-full flex-col items-center justify-between overflow-hidden rounded-3xl p-5 transition-[transform,border-color] duration-150"
             style={{
               transform: `translateX(${dragX}px) rotate(${dragX * 0.04}deg)`,
               borderColor:
@@ -267,7 +324,7 @@ export function FlashcardsView({
                 <span className="text-[11px] font-medium tracking-wider text-[var(--text-dim)] uppercase">
                   Tap card to reveal
                 </span>
-                <div className="flex min-h-0 w-full flex-1 items-center justify-center py-4">
+                <div className="flag-stage-vignette flex min-h-0 w-full flex-1 items-center justify-center rounded-2xl py-4">
                   {frontMode === 'flag' ? (
                     <Flag
                       code={card.code}
@@ -325,7 +382,7 @@ export function FlashcardsView({
             style={{
               backgroundColor: 'var(--error-soft)',
               color: 'var(--error)',
-              border: '1px solid rgba(239, 68, 68, 0.25)',
+              border: '1px solid rgba(239, 68, 68, 0.28)',
             }}
           >
             <X className="h-4 w-4" strokeWidth={2.2} />
@@ -338,7 +395,7 @@ export function FlashcardsView({
             style={{
               backgroundColor: 'var(--success-soft)',
               color: 'var(--success)',
-              border: '1px solid rgba(34, 197, 94, 0.25)',
+              border: '1px solid rgba(34, 197, 94, 0.28)',
             }}
           >
             <Check className="h-4 w-4" strokeWidth={2.2} />

@@ -39,7 +39,6 @@ function ModeIcon({ modeId }: { modeId: GameModeId }) {
   const cls = 'h-[18px] w-[18px]';
   switch (modeId) {
     case 'four-countries':
-      return <Grid2x2 className={cls} strokeWidth={1.75} />;
     case 'four-flags':
       return <Grid2x2 className={cls} strokeWidth={1.75} />;
     case 'six-choices':
@@ -87,16 +86,16 @@ export function PackMenuView({
 
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 safe-top safe-bottom pb-10">
-        {/* Top Header */}
-        <header className="flex items-center justify-between pt-1">
+      {/* Frosted Sticky Header */}
+      <header className="sticky-header w-full">
+        <div className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onBack}
               aria-label="Go Back"
               className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
-              style={{ border: '1px solid var(--border)' }}
+              style={{ border: '1px solid var(--border-card)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
             </button>
@@ -113,12 +112,14 @@ export function PackMenuView({
             onClick={onOpenSettings}
             aria-label="Open Settings"
             className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
-            style={{ border: '1px solid var(--border)' }}
+            style={{ border: '1px solid var(--border-card)' }}
           >
             <Settings className="h-[18px] w-[18px]" strokeWidth={1.75} />
           </button>
-        </header>
+        </div>
+      </header>
 
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-4 safe-bottom pb-10">
         {/* Progress Bar Card */}
         <div className="surface-static flex flex-col gap-2 rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-xs">

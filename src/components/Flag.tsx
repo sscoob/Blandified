@@ -8,22 +8,23 @@ interface FlagProps {
 }
 
 /**
- * Crisp 4:3 flag with subtle hairline border so white-edged flags
- * (Japan, Poland, Finland, Singapore, Cyprus, etc.) stay legible on both OLED dark and light themes.
+ * Authentic centered flag frame: preserves natural aspect ratio via object-contain
+ * inside a clean 4:3 container with hairline border so white-bordered or square flags
+ * (Switzerland, Vatican City, Nepal, Japan, Poland) render crisply with zero distortion.
  */
 export function Flag({ code, name, className = '', priority = false }: FlagProps) {
   return (
     <div
-      className={`relative aspect-[4/3] overflow-hidden rounded-lg bg-[var(--surface-subtle)] ${className}`}
+      className={`relative flex aspect-[4/3] items-center justify-center overflow-hidden rounded-lg bg-[var(--surface-subtle)] ${className}`}
       style={{ border: '1px solid var(--flag-border)' }}
     >
       <img
         src={flagUrl(code)}
         alt={`Flag of ${name}`}
         loading={priority ? 'eager' : 'lazy'}
-        decoding="async"
+        decoding={priority ? 'sync' : 'async'}
         draggable={false}
-        className="h-full w-full object-cover select-none"
+        className="h-full w-full object-contain select-none"
       />
     </div>
   );

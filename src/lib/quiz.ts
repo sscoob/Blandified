@@ -1,4 +1,6 @@
+import { SOVEREIGN_COUNTRIES } from '../data/countries.ts';
 import type { Country, CountryProgress } from '../types';
+import { isCountryMastered } from './packs.ts';
 
 export function shuffle<T>(items: readonly T[]): T[] {
   const arr = [...items];
@@ -27,7 +29,7 @@ export function buildPrioritizedQueue(
     const p = progressMap[c.code];
     if (p && p.weakWeight > 0) {
       weak.push(c);
-    } else if (p && p.weakWeight === 0 && (p.streak >= 2 || p.correct >= 3)) {
+    } else if (isCountryMastered(p)) {
       mastered.push(c);
     } else {
       learning.push(c);
@@ -40,7 +42,7 @@ export function buildPrioritizedQueue(
 /**
  * Pick smart distractors for a multiple-choice question:
  * - Never duplicates target or another distractor
- * - When uniqueField === 'capital', guarantees every choice has a distinct capital string
+ * - Every choice has a distinct capital string
  * - Prefers distractors from the same pack first, then same continent, then global fallback
  */
 export function buildChoices(
@@ -52,16 +54,19 @@ export function buildChoices(
 ): Country[] {
   const chosen: Country[] = [target];
   const seenCodes = new Set<string>([target.code]);
-  const seenValues = new Set<string>([target[uniqueField].toLowerCase()]);
+  const seenValues = new Set([normalizeSearch(target[uniqueField])]);
+  const seenCapitals = new Set([normalizeSearch(target.capital)]);
 
   const tryAddFrom = (candidates: readonly Country[]) => {
     for (const cand of shuffle(candidates)) {
       if (chosen.length >= count) break;
       if (seenCodes.has(cand.code)) continue;
-      const val = cand[uniqueField].toLowerCase();
-      if (seenValues.has(val)) continue;
+      const val = normalizeSearch(cand[uniqueField]);
+      const capital = normalizeSearch(cand.capital);
+      if (!val || !capital || seenValues.has(val) || seenCapitals.has(capital)) continue;
       seenCodes.add(cand.code);
       seenValues.add(val);
+      seenCapitals.add(capital);
       chosen.push(cand);
     }
   };
@@ -76,6 +81,7 @@ export function buildChoices(
   }
   // Tier 4: global fallback (ensures small Weak Spots decks still always have 4 or 6 choices)
   if (chosen.length < count) tryAddFrom(allPool);
+  if (chosen.length < count) tryAddFrom(SOVEREIGN_COUNTRIES);
 
   return shuffle(chosen);
 }

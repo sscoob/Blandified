@@ -153,13 +153,16 @@ export function SettingsModal({
       onClick={onClose}
     >
       <div
-        className="surface-static flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
+        className="surface-static flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Header */}
+        {/* Frosted Sticky Header */}
         <div
-          className="flex shrink-0 items-center justify-between px-5 py-4"
-          style={{ borderBottom: '1px solid var(--border)' }}
+          className="flex shrink-0 items-center justify-between px-5 py-4 backdrop-blur-xl"
+          style={{
+            backgroundColor: 'var(--header-bg)',
+            borderBottom: '1px solid var(--border)',
+          }}
         >
           <h2 className="text-base font-semibold">Settings</h2>
           <button
@@ -254,7 +257,7 @@ export function SettingsModal({
                 type="button"
                 onClick={handleExport}
                 className="btn-press flex items-center justify-center gap-2 rounded-xl bg-[var(--surface-subtle)] py-2.5 text-xs font-medium text-[var(--text)]"
-                style={{ border: '1px solid var(--border)' }}
+                style={{ border: '1px solid var(--border-card)' }}
               >
                 <Download className="h-3.5 w-3.5" strokeWidth={1.9} />
                 Export JSON
@@ -263,7 +266,7 @@ export function SettingsModal({
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
                 className="btn-press flex items-center justify-center gap-2 rounded-xl bg-[var(--surface-subtle)] py-2.5 text-xs font-medium text-[var(--text)]"
-                style={{ border: '1px solid var(--border)' }}
+                style={{ border: '1px solid var(--border-card)' }}
               >
                 <Upload className="h-3.5 w-3.5" strokeWidth={1.9} />
                 Import JSON
@@ -280,7 +283,7 @@ export function SettingsModal({
             {/* Optional Private GitHub Gist Sync */}
             <div
               className="rounded-2xl bg-[var(--surface-subtle)] p-3.5"
-              style={{ border: '1px solid var(--border)' }}
+              style={{ border: '1px solid var(--border-card)' }}
             >
               <button
                 type="button"
@@ -308,8 +311,8 @@ export function SettingsModal({
                     onChange={(e) => onUpdateSettings({ gistToken: e.target.value })}
                     placeholder="GitHub Personal Access Token (gist scope)"
                     autoComplete="off"
-                    className="w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
-                    style={{ border: '1px solid var(--border)' }}
+                    className="w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
+                    style={{ border: '1px solid var(--border-card)' }}
                   />
                   <input
                     type="text"
@@ -317,8 +320,8 @@ export function SettingsModal({
                     onChange={(e) => onUpdateSettings({ gistId: e.target.value })}
                     placeholder="Gist ID (leave blank on first Push to auto-create)"
                     autoComplete="off"
-                    className="w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-xs text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
-                    style={{ border: '1px solid var(--border)' }}
+                    className="w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
+                    style={{ border: '1px solid var(--border-card)' }}
                   />
                   <div className="grid grid-cols-2 gap-2">
                     <button

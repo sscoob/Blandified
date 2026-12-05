@@ -1,7 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowLeftRight,
+  Check,
   Compass,
   Eye,
   EyeOff,
@@ -12,8 +13,9 @@ import {
   Sparkles,
   Star,
   Timer,
+  X,
 } from 'lucide-react';
-import { COUNTRY_BY_CODE } from '../data/countries';
+import { COUNTRY_BY_CODE, flagUrl } from '../data/countries';
 import type { MapRegion } from '../lib/mapData';
 import { PACK_BY_ID } from '../lib/packs';
 import { buildChoices, buildPrioritizedQueue } from '../lib/quiz';
@@ -50,7 +52,38 @@ interface QuizViewProps {
 const BLITZ_SECONDS = 60;
 const MAX_LIVES = 3;
 
-export function QuizView({
+function choicesForQuestion(
+  pool: readonly Country[],
+  index: number,
+  mode: ScoredModeId,
+  allCountries: readonly Country[],
+): Country[] {
+  const target = pool[index % pool.length];
+  if (!target || mode === 'map-locate') return [];
+  if (index >= pool.length && mode !== 'blitz-countries' && mode !== 'blitz-flags') return [];
+  return buildChoices(
+    target,
+    mode === 'six-choices' ? 6 : 4,
+    pool,
+    allCountries,
+    mode === 'capitals' ? 'capital' : 'name',
+  );
+}
+
+function preloadFlag(code: string) {
+  const image = new Image();
+  image.src = flagUrl(code);
+  const flag = { image, ready: false, decoded: image.decode() };
+  // A failed asset must not block a question from rendering.
+  flag.decoded = flag.decoded.catch(() => {}).then(() => { flag.ready = true; });
+  return flag;
+}
+
+export function QuizView(props: QuizViewProps) {
+  return <QuizSession key={`${props.packId}:${props.modeId}`} {...props} />;
+}
+
+function QuizSession({
   packId,
   modeId,
   packCountries,
@@ -70,7 +103,6 @@ export function QuizView({
   const isFlagChoices = modeId === 'four-flags' || modeId === 'blitz-flags';
   const isSixChoices = modeId === 'six-choices';
   const isCapitals = modeId === 'capitals' || modeId === 'capitals-reverse';
-  const choiceCount = isSixChoices ? 6 : 4;
 
   const packMeta = PACK_BY_ID.get(packId);
   const baseMapRegion: MapRegion = packMeta?.continent ?? 'World';
@@ -79,7 +111,14 @@ export function QuizView({
   const [sessionPool, setSessionPool] = useState<Country[]>(() =>
     buildPrioritizedQueue(packCountries, progressMap),
   );
+  const [sessionId, setSessionId] = useState(0);
   const [questionIndex, setQuestionIndex] = useState(0);
+  const [currentChoices, setCurrentChoices] = useState(() =>
+    choicesForQuestion(sessionPool, 0, modeId, allActiveCountries),
+  );
+  const [upcomingChoices, setUpcomingChoices] = useState(() =>
+    choicesForQuestion(sessionPool, 1, modeId, allActiveCountries),
+  );
   const [lives, setLives] = useState(MAX_LIVES);
   const [score, setScore] = useState(0);
   const [answeredCount, setAnsweredCount] = useState(0);
@@ -96,81 +135,72 @@ export function QuizView({
   const [mapRegionHint, setMapRegionHint] = useState(false);
   const [wrongMapLabel, setWrongMapLabel] = useState<string | null>(null);
 
-  const advanceTimerRef = useRef<number | null>(null);
+  const answerLockedRef = useRef(false);
+  const pendingAdvanceRef = useRef<{ timer: number; advance: () => void } | null>(null);
   const sessionRecordedRef = useRef(false);
+  const blitzDeadlineRef = useRef(0);
+  const flagCacheRef = useRef(new Map<string, ReturnType<typeof preloadFlag>>());
+  const [flagsReadyFor, setFlagsReadyFor] = useState<string | null>(null);
+  const questionKey = `${sessionId}:${questionIndex}:${modeId}`;
+  const currentTarget = sessionPool[questionIndex % sessionPool.length];
 
-  // Reset session when packId or modeId changes
-  useEffect(() => {
-    if (advanceTimerRef.current !== null) {
-      window.clearTimeout(advanceTimerRef.current);
-      advanceTimerRef.current = null;
-    }
-    setSessionPool(buildPrioritizedQueue(packCountries, progressMap));
-    setQuestionIndex(0);
-    setLives(MAX_LIVES);
-    setScore(0);
-    setAnsweredCount(0);
-    setStreak(0);
-    setBestStreak(0);
-    setMissedCodes([]);
-    setTimeLeft(BLITZ_SECONDS);
-    setFinished(false);
-    setSelectedCode(null);
-    setEliminatedCodes([]);
-    setHintUsed(false);
-    setMapRegionHint(false);
-    setWrongMapLabel(null);
-    sessionRecordedRef.current = false;
-    // Intentionally reset only when packId or modeId changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [packId, modeId]);
-
-  useEffect(() => {
-    return () => {
-      if (advanceTimerRef.current !== null) {
-        window.clearTimeout(advanceTimerRef.current);
-      }
-    };
+  const stopQuestion = useCallback(() => {
+    answerLockedRef.current = true;
+    if (pendingAdvanceRef.current) window.clearTimeout(pendingAdvanceRef.current.timer);
+    pendingAdvanceRef.current = null;
   }, []);
 
+  useLayoutEffect(() => {
+    answerLockedRef.current = false;
+    return stopQuestion;
+  }, [questionKey, stopQuestion]);
+
   // Blitz 60s countdown timer
-  useEffect(() => {
-    if (!isBlitz || finished) return;
+  useLayoutEffect(() => {
+    if (!isBlitz || finished || !sessionPool.length) return;
+    blitzDeadlineRef.current = Date.now() + BLITZ_SECONDS * 1000;
     const id = window.setInterval(() => {
-      setTimeLeft((prev) => {
-        if (prev <= 1) {
-          window.clearInterval(id);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+      const seconds = Math.max(0, Math.ceil((blitzDeadlineRef.current - Date.now()) / 1000));
+      setTimeLeft(seconds);
+      if (seconds === 0) {
+        window.clearInterval(id);
+        stopQuestion();
+        setFinished(true);
+      }
+    }, 250);
     return () => window.clearInterval(id);
-  }, [isBlitz, finished]);
+  }, [isBlitz, finished, sessionId, sessionPool.length, stopQuestion]);
 
-  useEffect(() => {
-    if (isBlitz && timeLeft === 0 && !finished) {
-      setFinished(true);
+  useLayoutEffect(() => {
+    if (!currentTarget || finished) return;
+    const cache = flagCacheRef.current;
+    const getFlag = (code: string) => {
+      const cached = cache.get(code);
+      if (cached) return cached;
+      const flag = preloadFlag(code);
+      cache.set(code, flag);
+      return flag;
+    };
+    const choices = currentChoices.map((country) => getFlag(country.code));
+    const targetFlag = getFlag(currentTarget.code);
+    const required = isFlagChoices ? choices : [targetFlag];
+    for (const country of upcomingChoices) getFlag(country.code);
+    for (let offset = 1; offset <= 3; offset++) {
+      const index = questionIndex + offset;
+      const country = sessionPool[isBlitz ? index % sessionPool.length : index];
+      if (country) getFlag(country.code);
     }
-  }, [isBlitz, timeLeft, finished]);
-
-  // Current target country (blitz wraps around with fresh shuffle seamlessly)
-  const currentTarget = useMemo(() => {
-    if (sessionPool.length === 0) return null;
-    return sessionPool[questionIndex % sessionPool.length] ?? null;
-  }, [sessionPool, questionIndex]);
-
-  // Precompute answer options for non-locate modes
-  const choices = useMemo(() => {
-    if (!currentTarget || isMapLocate) return [];
-    return buildChoices(
-      currentTarget,
-      choiceCount,
-      packCountries.length >= choiceCount ? packCountries : allActiveCountries,
-      allActiveCountries,
-      modeId === 'capitals' ? 'capital' : 'name',
-    );
-  }, [currentTarget, isMapLocate, choiceCount, packCountries, allActiveCountries, modeId]);
+    if (required.every((flag) => flag.ready)) {
+      setFlagsReadyFor(questionKey);
+      return;
+    }
+    let active = true;
+    void Promise.all(required.map((flag) => flag.decoded)).then(() => {
+      if (active) setFlagsReadyFor(questionKey);
+    });
+    return () => { active = false; };
+  }, [currentTarget, currentChoices, upcomingChoices, finished, isBlitz, isFlagChoices,
+    questionIndex, questionKey, sessionPool]);
 
   // Persist session summary once finished
   useEffect(() => {
@@ -204,12 +234,13 @@ export function QuizView({
   ]);
 
   const restartWithPool = useCallback((pool: readonly Country[]) => {
-    if (advanceTimerRef.current !== null) {
-      window.clearTimeout(advanceTimerRef.current);
-      advanceTimerRef.current = null;
-    }
-    setSessionPool(buildPrioritizedQueue(pool, {}));
+    stopQuestion();
+    const queue = buildPrioritizedQueue(pool, {});
+    setSessionPool(queue);
+    setSessionId((id) => id + 1);
     setQuestionIndex(0);
+    setCurrentChoices(choicesForQuestion(queue, 0, modeId, allActiveCountries));
+    setUpcomingChoices(choicesForQuestion(queue, 1, modeId, allActiveCountries));
     setLives(MAX_LIVES);
     setScore(0);
     setAnsweredCount(0);
@@ -224,11 +255,18 @@ export function QuizView({
     setMapRegionHint(false);
     setWrongMapLabel(null);
     sessionRecordedRef.current = false;
-  }, []);
+  }, [allActiveCountries, modeId, stopQuestion]);
+
+  const leaveQuiz = () => {
+    stopQuestion();
+    onBack();
+  };
 
   const handleAnswer = useCallback(
     (pickedCode: string) => {
-      if (!currentTarget || selectedCode !== null || finished) return;
+      if (!currentTarget || answerLockedRef.current || finished) return;
+      if (isBlitz && Date.now() >= blitzDeadlineRef.current) return;
+      answerLockedRef.current = true;
       const isCorrect = pickedCode === currentTarget.code;
       setSelectedCode(pickedCode);
       setAnsweredCount((n) => n + 1);
@@ -237,11 +275,8 @@ export function QuizView({
       if (isCorrect) {
         playSound('correct', settings.soundEnabled);
         setScore((s) => s + 1);
-        setStreak((st) => {
-          const next = st + 1;
-          setBestStreak((b) => Math.max(b, next));
-          return next;
-        });
+        setStreak(streak + 1);
+        setBestStreak((best) => Math.max(best, streak + 1));
         setWrongMapLabel(null);
       } else {
         playSound('wrong', settings.soundEnabled);
@@ -262,18 +297,9 @@ export function QuizView({
       const reachedEnd = !isBlitz && questionIndex + 1 >= sessionPool.length;
       const willFinish = nextLives <= 0 || reachedEnd;
 
-      const delay = isBlitz
-        ? isCorrect
-          ? 260
-          : 620
-        : isCorrect
-          ? 440
-          : isMapLocate
-            ? 1150
-            : 900;
-
-      advanceTimerRef.current = window.setTimeout(() => {
-        advanceTimerRef.current = null;
+      const advance = () => {
+        if (!pendingAdvanceRef.current) return;
+        stopQuestion();
         if (willFinish) {
           setFinished(true);
           return;
@@ -283,31 +309,38 @@ export function QuizView({
         setHintUsed(false);
         setMapRegionHint(false);
         setWrongMapLabel(null);
-        setQuestionIndex((idx) => idx + 1);
-      }, delay);
+        setCurrentChoices(upcomingChoices);
+        setUpcomingChoices(choicesForQuestion(sessionPool, questionIndex + 2, modeId, allActiveCountries));
+        setQuestionIndex(questionIndex + 1);
+      };
+      pendingAdvanceRef.current = { timer: window.setTimeout(advance, isCorrect ? 450 : 1050), advance };
     },
     [
       currentTarget,
-      selectedCode,
       finished,
       onRecordAnswer,
       settings.soundEnabled,
       isMapLocate,
       isBlitz,
       lives,
+      streak,
       questionIndex,
-      sessionPool.length,
+      sessionPool,
+      upcomingChoices,
+      modeId,
+      allActiveCountries,
+      stopQuestion,
     ],
   );
 
   // Desktop keyboard shortcuts (1..6) for fast navigation and verification
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (finished || isMapLocate || selectedCode !== null) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const n = Number(e.key);
-      if (n >= 1 && n <= choices.length) {
-        const picked = choices[n - 1];
+      if (n >= 1 && n <= currentChoices.length) {
+        const picked = currentChoices[n - 1];
         if (picked && !eliminatedCodes.includes(picked.code)) {
           handleAnswer(picked.code);
         }
@@ -315,18 +348,18 @@ export function QuizView({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [finished, isMapLocate, selectedCode, choices, eliminatedCodes, handleAnswer]);
+  }, [finished, isMapLocate, selectedCode, currentChoices, eliminatedCodes, handleAnswer]);
 
   const handleHint = () => {
-    if (!currentTarget || hintUsed || selectedCode !== null || isBlitz) return;
+    if (!currentTarget || hintUsed || answerLockedRef.current || isBlitz) return;
     playSound('tap', settings.soundEnabled);
     if (isMapLocate) {
       setMapRegionHint(true);
       setHintUsed(true);
       return;
     }
-    const wrongChoices = choices.filter((c) => c.code !== currentTarget.code);
-    const eliminateCount = Math.floor(choices.length / 2);
+    const wrongChoices = currentChoices.filter((c) => c.code !== currentTarget.code);
+    const eliminateCount = Math.floor(currentChoices.length / 2);
     setEliminatedCodes(wrongChoices.slice(0, eliminateCount).map((c) => c.code));
     setHintUsed(true);
   };
@@ -337,7 +370,7 @@ export function QuizView({
         <p className="text-sm font-medium">No countries in this pack.</p>
         <button
           type="button"
-          onClick={onBack}
+          onClick={leaveQuiz}
           className="btn-press mt-4 rounded-xl bg-[var(--surface)] px-4 py-2 text-sm font-medium"
           style={{ border: '1px solid var(--border)' }}
         >
@@ -359,11 +392,11 @@ export function QuizView({
 
     return (
       <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
-        <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 safe-top safe-bottom pb-8">
-          <header className="flex items-center justify-between pt-1">
+        <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 safe-bottom pb-8 tabular-nums">
+          <header className="sticky-header -mx-4 flex items-center justify-between px-4 pb-2">
             <button
               type="button"
-              onClick={onBack}
+              onClick={leaveQuiz}
               aria-label="Back to Pack"
               className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
               style={{ border: '1px solid var(--border)' }}
@@ -457,7 +490,7 @@ export function QuizView({
             </button>
             <button
               type="button"
-              onClick={onBack}
+              onClick={leaveQuiz}
               className="btn-press w-full rounded-2xl py-3 text-sm font-medium text-[var(--text-muted)]"
             >
               Back to Pack
@@ -487,25 +520,20 @@ export function QuizView({
       ? currentTarget.code
       : null;
 
-  const mapHighlightTone: 'accent' | 'success' | 'error' =
-    selectedCode === null
-      ? 'accent'
-      : selectedCode === currentTarget.code
-        ? 'success'
-        : 'success';
-
   const mapWrongCode =
     selectedCode !== null && selectedCode !== currentTarget.code ? selectedCode : null;
+  const lostHeart = mapWrongCode !== null && !isBlitz;
+  const flagVisibility = flagsReadyFor === questionKey ? '' : 'invisible';
 
   return (
     <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
-      <div className="mx-auto flex h-full w-full max-w-xl flex-col px-4 safe-top safe-bottom">
+      <div className="mx-auto flex h-full w-full max-w-xl flex-col px-4 safe-bottom">
         {/* Top Quiz Header */}
-        <header className="flex shrink-0 items-center justify-between gap-2 pb-2">
+        <header className="sticky-header -mx-4 flex shrink-0 items-center justify-between gap-2 px-4 pb-2 tabular-nums" data-quiz-score={score}>
           <div className="flex items-center gap-2">
             <button
               type="button"
-              onClick={onBack}
+              onClick={leaveQuiz}
               aria-label="Exit Quiz"
               className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
               style={{ border: '1px solid var(--border)' }}
@@ -541,12 +569,10 @@ export function QuizView({
                 ? `${score} pts`
                 : `${Math.min(questionIndex + 1, sessionPool.length)} / ${sessionPool.length}`}
             </span>
-            {streak > 0 && (
-              <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--star-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--star)]">
-                <Flame className="h-3 w-3 fill-current" strokeWidth={2} />
-                {streak}
-              </span>
-            )}
+            <span className={`inline-flex w-12 items-center justify-center gap-0.5 rounded-full bg-[var(--star-soft)] px-1.5 py-0.5 text-xs font-semibold text-[var(--star)] ${streak === 0 ? 'invisible' : ''}`}>
+              <Flame className="h-3 w-3 fill-current" strokeWidth={2} />
+              {streak}
+            </span>
           </div>
 
           {/* Right: Lives or Blitz Timer + Settings */}
@@ -561,7 +587,7 @@ export function QuizView({
                 style={{ border: '1px solid var(--border)' }}
               >
                 <Timer className="h-3.5 w-3.5" strokeWidth={2} />
-                <span>{timeLeft}s</span>
+                <span className="min-w-[3ch]" data-quiz-time={timeLeft}>{timeLeft}s</span>
               </div>
             ) : (
               <div className="flex items-center gap-1" aria-label={`${lives} lives left`}>
@@ -569,10 +595,10 @@ export function QuizView({
                   <Heart
                     key={idx}
                     className={`h-4 w-4 transition-all duration-150 ${
-                      idx < lives
+                      idx < lives || (lostHeart && idx === lives)
                         ? 'fill-[var(--error)] text-[var(--error)]'
                         : 'text-[var(--text-dim)] opacity-30'
-                    }`}
+                    } ${lostHeart && idx === lives ? 'animate-heart-loss' : ''}`}
                     strokeWidth={1.8}
                   />
                 ))}
@@ -606,7 +632,17 @@ export function QuizView({
         </div>
 
         {/* CENTER STAGE (flex-1 min-h-0 guarantees zero-scroll fit on every iPhone size) */}
-        <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden">
+        <main className={`relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl flag-stage-vignette ${mapWrongCode ? 'animate-stage-error' : ''}`}>
+          {lostHeart && (
+            <div role="status" className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--error)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--error-text)] tabular-nums">
+              <Heart className="h-3 w-3 fill-current" aria-hidden="true" />
+              Incorrect -1
+            </div>
+          )}
+          {mapWrongCode && (
+            <button type="button" aria-label="Continue to next question" className="absolute inset-0 z-20"
+              onClick={() => pendingAdvanceRef.current?.advance()} />
+          )}
           {/* Mode: Locate on Map (Interactive Full-Stage Map) */}
           {isMapLocate && (
             <div className="flex h-full w-full flex-col gap-2.5">
@@ -617,7 +653,7 @@ export function QuizView({
                       code={currentTarget.code}
                       name={currentTarget.name}
                       priority
-                      className="w-11 shrink-0 rounded-[5px]"
+                      className={`w-11 shrink-0 rounded-[5px] ${flagVisibility}`}
                     />
                   )}
                   <div className="min-w-0">
@@ -646,10 +682,11 @@ export function QuizView({
               <div className="relative min-h-0 flex-1">
                 <MapView
                   region={activeMapRegion}
+                  resetKey={questionIndex}
                   mode="locate"
                   activeCountries={allActiveCountries}
                   highlightCode={mapHighlightCode}
-                  highlightTone={mapHighlightTone}
+                  highlightTone="success"
                   wrongCode={mapWrongCode}
                   interactive
                   onSelectCountry={handleAnswer}
@@ -682,16 +719,11 @@ export function QuizView({
               </div>
               <MapView
                 region={currentTarget.continent}
+                resetKey={questionIndex}
                 mode="identify"
                 activeCountries={allActiveCountries}
                 highlightCode={currentTarget.code}
-                highlightTone={
-                  selectedCode === null
-                    ? 'accent'
-                    : selectedCode === currentTarget.code
-                      ? 'success'
-                      : 'error'
-                }
+                highlightTone={selectedCode === null ? 'accent' : 'success'}
                 interactive
                 className="min-h-0 flex-1 w-full"
               />
@@ -703,9 +735,10 @@ export function QuizView({
             <div className="flex w-full flex-col items-center justify-center gap-3.5 px-2">
               <button
                 type="button"
-                onClick={() =>
-                  onSwitchMode(modeId === 'capitals' ? 'capitals-reverse' : 'capitals')
-                }
+                onClick={() => {
+                  stopQuestion();
+                  onSwitchMode(modeId === 'capitals' ? 'capitals-reverse' : 'capitals');
+                }}
                 className="btn-press inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 py-1 text-[11px] font-medium text-[var(--text-muted)]"
                 style={{ border: '1px solid var(--border)' }}
               >
@@ -719,7 +752,7 @@ export function QuizView({
                     code={currentTarget.code}
                     name={currentTarget.name}
                     priority
-                    className="w-40 max-w-[52vw] rounded-xl shadow-md"
+                    className={`w-40 max-w-[52vw] rounded-xl shadow-md ${flagVisibility}`}
                   />
                   <div className="text-center">
                     <div className="text-xs text-[var(--text-muted)]">What is the capital of</div>
@@ -760,7 +793,7 @@ export function QuizView({
                 code={currentTarget.code}
                 name="Mystery country"
                 priority
-                className="w-64 max-w-[74vw] max-h-[34dvh] rounded-xl shadow-lg"
+                className={`w-64 max-w-[74vw] max-h-[34dvh] rounded-xl shadow-lg ${flagVisibility}`}
               />
             </div>
           )}
@@ -768,91 +801,46 @@ export function QuizView({
 
         {/* BOTTOM ANSWER DOCK (Thumb Zone) */}
         {!isMapLocate && (
-          <footer className="mt-3 shrink-0 pt-1">
-            {isFlagChoices ? (
-              <div className="grid grid-cols-2 gap-2.5">
-                {choices.map((c) => {
-                  const isEliminated = eliminatedCodes.includes(c.code);
-                  const isCorrect = c.code === currentTarget.code;
-                  const isPicked = selectedCode === c.code;
-                  const showCorrect = selectedCode !== null && isCorrect;
-                  const showWrong = selectedCode !== null && isPicked && !isCorrect;
+          <footer className={`mt-3 shrink-0 pt-1 ${isFlagChoices ? flagVisibility : ''}`}>
+            <div className={`grid grid-cols-2 ${isSixChoices ? 'gap-2' : 'gap-2.5'}`}>
+              {currentChoices.map((c) => {
+                const isEliminated = eliminatedCodes.includes(c.code);
+                const showCorrect = selectedCode !== null && c.code === currentTarget.code;
+                const showWrong = selectedCode === c.code && !showCorrect;
+                const isDimmed = isEliminated || (selectedCode !== null && !showCorrect && !showWrong);
+                const choiceState = showCorrect ? 'correct' : showWrong ? 'wrong' : isDimmed ? 'dimmed' : 'idle';
+                const label = modeId === 'capitals' ? c.capital : c.name;
 
-                  return (
-                    <button
-                      key={c.code}
-                      type="button"
-                      disabled={isEliminated || selectedCode !== null}
-                      onClick={() => handleAnswer(c.code)}
-                      aria-label={c.name}
-                      className="btn-press relative flex items-center justify-center rounded-2xl p-2.5 disabled:cursor-default"
-                      style={{
-                        backgroundColor: showCorrect
-                          ? 'var(--success-soft)'
-                          : showWrong
-                            ? 'var(--error-soft)'
-                            : 'var(--surface)',
-                        border: `1.5px solid ${
-                          showCorrect
-                            ? 'var(--success)'
-                            : showWrong
-                              ? 'var(--error)'
-                              : 'var(--border)'
-                        }`,
-                        opacity: isEliminated ? 0.16 : 1,
-                      }}
-                    >
-                      <Flag code={c.code} name={c.name} priority className="w-full max-w-[144px]" />
-                    </button>
-                  );
-                })}
-              </div>
-            ) : (
-              <div className={`grid grid-cols-2 ${isSixChoices ? 'gap-2' : 'gap-2.5'}`}>
-                {choices.map((c) => {
-                  const isEliminated = eliminatedCodes.includes(c.code);
-                  const isCorrect = c.code === currentTarget.code;
-                  const isPicked = selectedCode === c.code;
-                  const showCorrect = selectedCode !== null && isCorrect;
-                  const showWrong = selectedCode !== null && isPicked && !isCorrect;
-                  const label = modeId === 'capitals' ? c.capital : c.name;
-
-                  return (
-                    <button
-                      key={c.code}
-                      type="button"
-                      disabled={isEliminated || selectedCode !== null}
-                      onClick={() => handleAnswer(c.code)}
-                      className={`btn-press flex items-center justify-center rounded-2xl px-3 text-center font-medium leading-snug text-balance disabled:cursor-default ${
-                        isSixChoices ? 'min-h-[54px] py-2.5 text-[13px]' : 'min-h-[64px] py-3 text-[14px]'
-                      }`}
-                      style={{
-                        backgroundColor: showCorrect
-                          ? 'var(--success-soft)'
-                          : showWrong
-                            ? 'var(--error-soft)'
-                            : 'var(--surface)',
-                        border: `1.5px solid ${
-                          showCorrect
-                            ? 'var(--success)'
-                            : showWrong
-                              ? 'var(--error)'
-                              : 'var(--border)'
-                        }`,
-                        color: showCorrect
-                          ? 'var(--success)'
-                          : showWrong
-                            ? 'var(--error)'
-                            : 'var(--text)',
-                        opacity: isEliminated ? 0.18 : 1,
-                      }}
-                    >
-                      {label}
-                    </button>
-                  );
-                })}
-              </div>
-            )}
+                return (
+                  <button
+                    key={c.code}
+                    type="button"
+                    data-choice-code={c.code}
+                    data-choice-state={choiceState}
+                    disabled={isEliminated || selectedCode !== null}
+                    onClick={() => handleAnswer(c.code)}
+                    aria-label={isFlagChoices ? c.name : undefined}
+                    className={`btn-press answer-card-sheen relative flex items-center justify-center rounded-2xl text-center font-medium leading-tight text-balance active:scale-[0.98] disabled:cursor-default
+                      ${isSixChoices ? 'min-h-[54px] text-[13px]' : 'min-h-[64px] text-[14px]'}
+                      ${isFlagChoices ? 'p-2.5' : 'px-7 py-2'}
+                      ${isDimmed ? 'opacity-35' : ''}
+                      ${showWrong ? 'animate-wrong-shake' : ''}`}
+                    style={{
+                      backgroundColor: showCorrect ? 'var(--success-soft)' : showWrong ? 'var(--error-soft)' : 'var(--surface)',
+                      border: `1.5px solid ${showCorrect ? 'var(--success)' : showWrong ? 'var(--error)' : 'var(--border)'}`,
+                      color: showCorrect ? 'var(--success-text)' : showWrong ? 'var(--error-text)' : 'var(--text)',
+                    }}
+                  >
+                    {isFlagChoices ? <Flag code={c.code} name={c.name} priority className="w-full max-w-[144px]" /> : label}
+                    {(showCorrect || showWrong) && (
+                      <span aria-hidden="true" className={`absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-white ${showCorrect ? 'bg-[var(--success)]' : 'bg-[var(--error)]'}`}>
+                        {showCorrect ? <Check className="h-3.5 w-3.5" strokeWidth={2.8} /> : <X className="h-3.5 w-3.5" strokeWidth={2.8} />}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </footer>
         )}
       </div>

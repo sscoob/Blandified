@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AtlasView } from './components/AtlasView';
 import { FlashcardsView } from './components/FlashcardsView';
 import { HomeView } from './components/HomeView';
@@ -77,6 +77,8 @@ export function App() {
   const [storagePersisted, setStoragePersisted] = useState(false);
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const latestDataRef = useRef<PersistedData>(data);
+  latestDataRef.current = data;
 
   // Hydrate persisted progress from IndexedDB and request iOS/WebKit persistent storage
   useEffect(() => {
@@ -94,11 +96,28 @@ export function App() {
     };
   }, []);
 
-  // Persist changes after initial hydration
+  // Persist changes immediately after initial hydration
   useEffect(() => {
     if (!hydrated) return;
     void savePersistedData(data);
   }, [data, hydrated]);
+
+  // Flush persistence on app backgrounding / pagehide (critical for iOS standalone PWA)
+  useEffect(() => {
+    if (!hydrated) return;
+    const flush = () => {
+      void savePersistedData(latestDataRef.current);
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onVisibility);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onVisibility);
+    };
+  }, [hydrated]);
 
   // Sync theme class and mobile status bar theme-color meta tag
   useEffect(() => {
@@ -133,6 +152,20 @@ export function App() {
     () => getActiveCountries(data.settings.includeTerritories),
     [data.settings.includeTerritories],
   );
+
+  // Memoize packCountries cleanly so non-weak-spot packs keep a stable array reference across renders
+  const currentPackId: PackId | null =
+    route.view === 'pack' || route.view === 'play' ? route.packId : null;
+
+  const packCountries = useMemo(() => {
+    if (!currentPackId) return activeCountries;
+    return getPackCountries(currentPackId, activeCountries, data.countries);
+  }, [
+    currentPackId,
+    activeCountries,
+    // Only recompute on country progress changes when viewing weak-spots
+    currentPackId === 'weak-spots' ? data.countries : null,
+  ]);
 
   const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
     setData((prev) => ({
@@ -248,7 +281,6 @@ export function App() {
       />
     );
   } else if (route.view === 'pack') {
-    const packCountries = getPackCountries(route.packId, activeCountries, data.countries);
     screen = (
       <PackMenuView
         packId={route.packId}
@@ -262,7 +294,6 @@ export function App() {
       />
     );
   } else {
-    const packCountries = getPackCountries(route.packId, activeCountries, data.countries);
     const packTitle = PACK_BY_ID.get(route.packId)?.title ?? 'World';
     const backToPack = () => navigateHash(`pack/${route.packId}`);
 

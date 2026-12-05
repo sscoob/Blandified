@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { geoPath } from 'd3-geo';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import {
@@ -17,6 +17,7 @@ interface MapViewProps {
   highlightCode?: string | null;
   highlightTone?: 'accent' | 'success' | 'error';
   wrongCode?: string | null;
+  resetKey?: string | number;
   interactive?: boolean;
   onSelectCountry?: (code: string) => void;
   className?: string;
@@ -47,17 +48,13 @@ export function MapView({
   highlightCode = null,
   highlightTone = 'accent',
   wrongCode = null,
+  resetKey,
   interactive = false,
   onSelectCountry,
   className = '',
 }: MapViewProps) {
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 });
-
-  // Reset pan/zoom whenever region changes
-  useEffect(() => {
-    setTransform({ x: 0, y: 0, k: 1 });
-  }, [region]);
 
   // Track active pointers for smooth pinch-to-zoom and pan with tap deadzone
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -67,7 +64,15 @@ export function MapView({
     startTransform: Transform;
     moved: boolean;
   } | null>(null);
-  const dragSuppressClickRef = useRef(false);
+  const dragSuppressUntilRef = useRef(0);
+
+  // Reset pan/zoom and gesture state before the next map paints.
+  useLayoutEffect(() => {
+    setTransform({ x: 0, y: 0, k: 1 });
+    pointersRef.current.clear();
+    gestureRef.current = null;
+    dragSuppressUntilRef.current = 0;
+  }, [region, resetKey]);
 
   const projection = useMemo(() => createRegionProjection(region, MAP_WIDTH, MAP_HEIGHT), [region]);
 
@@ -77,7 +82,7 @@ export function MapView({
     const out: Array<{ key: string; code: string | null; d: string }> = [];
     for (const item of atlas) {
       const d = pathGen(item.feature);
-      if (!d) continue;
+      if (!d || /NaN|Infinity/.test(d)) continue;
       out.push({ key: item.key, code: item.countryCode, d });
     }
     return out;
@@ -123,11 +128,13 @@ export function MapView({
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!interactive) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    // Keep taps targeted at the country path or pin, even under pointer capture.
+    if (e.target instanceof Element) e.target.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     const pts = [...pointersRef.current.values()];
     if (pts.length === 1) {
+      dragSuppressUntilRef.current = 0;
       const p0 = pts[0]!;
       gestureRef.current = {
         startDist: 0,
@@ -191,15 +198,12 @@ export function MapView({
   };
 
   const handlePointerUpOrCancel = (e: React.PointerEvent<SVGSVGElement>) => {
-    if (!interactive) return;
+    if (!interactive || !pointersRef.current.has(e.pointerId)) return;
     const wasMoved = gestureRef.current?.moved ?? false;
     pointersRef.current.delete(e.pointerId);
     if (pointersRef.current.size === 0) {
       if (wasMoved) {
-        dragSuppressClickRef.current = true;
-        window.setTimeout(() => {
-          dragSuppressClickRef.current = false;
-        }, 60);
+        dragSuppressUntilRef.current = performance.now() + 60;
       }
       gestureRef.current = null;
     } else if (pointersRef.current.size === 1) {
@@ -227,7 +231,7 @@ export function MapView({
 
   const handleTap = (code: string | null) => {
     if (mode !== 'locate' || !onSelectCountry || !code) return;
-    if (dragSuppressClickRef.current) return;
+    if (performance.now() < dragSuppressUntilRef.current) return;
     onSelectCountry(code);
   };
 
@@ -269,6 +273,7 @@ export function MapView({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
+        onLostPointerCapture={handlePointerUpOrCancel}
         onWheel={handleWheel}
         role="img"
         aria-label={`${region} vector map`}
@@ -345,7 +350,13 @@ export function MapView({
 
                 {/* Generous invisible thumb tap area in Locate on Map */}
                 {isLocateTarget && (
-                  <circle r={17 * invK} fill="transparent" />
+                  <circle
+                    r={17 * invK}
+                    fill="transparent"
+                    stroke="transparent"
+                    strokeWidth={24}
+                    vectorEffect="non-scaling-stroke"
+                  />
                 )}
               </g>
             );

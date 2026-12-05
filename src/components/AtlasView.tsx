@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Search, Settings, X } from 'lucide-react';
 import { isCountryMastered } from '../lib/packs';
 import { normalizeSearch } from '../lib/quiz';
@@ -28,6 +28,15 @@ export function AtlasView({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterTab>('all');
   const [selected, setSelected] = useState<Country | null>(null);
+
+  useEffect(() => {
+    if (!selected) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSelected(null);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [selected]);
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query);
@@ -59,16 +68,16 @@ export function AtlasView({
 
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-3.5 px-4 safe-top safe-bottom pb-10">
-        {/* Header */}
-        <header className="flex items-center justify-between pt-1">
+      {/* Frosted Sticky Header */}
+      <header className="sticky-header w-full">
+        <div className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
               onClick={onBack}
               aria-label="Back"
               className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
-              style={{ border: '1px solid var(--border)' }}
+              style={{ border: '1px solid var(--border-card)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
             </button>
@@ -85,16 +94,18 @@ export function AtlasView({
             onClick={onOpenSettings}
             aria-label="Settings"
             className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
-            style={{ border: '1px solid var(--border)' }}
+            style={{ border: '1px solid var(--border-card)' }}
           >
             <Settings className="h-[18px] w-[18px]" strokeWidth={1.75} />
           </button>
-        </header>
+        </div>
+      </header>
 
-        {/* Search Input */}
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-3.5 px-4 pt-3.5 safe-bottom pb-10">
+        {/* Search Input: text-[16px] prevents iOS Safari auto-zoom on focus */}
         <div
           className="flex items-center gap-2.5 rounded-2xl bg-[var(--surface)] px-3.5 py-2.5"
-          style={{ border: '1px solid var(--border)' }}
+          style={{ border: '1px solid var(--border-card)' }}
         >
           <Search className="h-4 w-4 shrink-0 text-[var(--text-dim)]" strokeWidth={1.9} />
           <input
@@ -102,7 +113,7 @@ export function AtlasView({
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             placeholder="Search country, capital, or continent..."
-            className="w-full bg-transparent text-sm text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
+            className="w-full bg-transparent text-[16px] leading-snug text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
           />
           {query && (
             <button
@@ -135,7 +146,7 @@ export function AtlasView({
                   ? 'bg-[var(--accent)] text-white'
                   : 'bg-[var(--surface)] text-[var(--text-muted)]'
               }`}
-              style={filter === id ? undefined : { border: '1px solid var(--border)' }}
+              style={filter === id ? undefined : { border: '1px solid var(--border-card)' }}
             >
               {label}
             </button>

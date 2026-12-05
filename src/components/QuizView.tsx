@@ -1,0 +1,861 @@
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  ArrowLeft,
+  ArrowLeftRight,
+  Compass,
+  Eye,
+  EyeOff,
+  Flame,
+  Heart,
+  RotateCcw,
+  Settings,
+  Sparkles,
+  Star,
+  Timer,
+} from 'lucide-react';
+import { COUNTRY_BY_CODE } from '../data/countries';
+import type { MapRegion } from '../lib/mapData';
+import { PACK_BY_ID } from '../lib/packs';
+import { buildChoices, buildPrioritizedQueue } from '../lib/quiz';
+import { playSound } from '../lib/sound';
+import type {
+  AppSettings,
+  Country,
+  CountryProgress,
+  PackId,
+  ScoredModeId,
+} from '../types';
+import { Flag } from './Flag';
+import { MapView } from './MapView';
+
+interface QuizViewProps {
+  packId: PackId;
+  modeId: ScoredModeId;
+  packCountries: readonly Country[];
+  allActiveCountries: readonly Country[];
+  progressMap: Record<string, CountryProgress>;
+  settings: AppSettings;
+  onBack: () => void;
+  onOpenSettings: () => void;
+  onSwitchMode: (mode: ScoredModeId) => void;
+  onToggleMapFlag: () => void;
+  onRecordAnswer: (code: string, correct: boolean) => void;
+  onCompleteSession: (
+    packId: PackId,
+    modeId: ScoredModeId,
+    stats: { score: number; total: number; bestStreak: number; accuracy: number; starred: boolean },
+  ) => void;
+}
+
+const BLITZ_SECONDS = 60;
+const MAX_LIVES = 3;
+
+export function QuizView({
+  packId,
+  modeId,
+  packCountries,
+  allActiveCountries,
+  progressMap,
+  settings,
+  onBack,
+  onOpenSettings,
+  onSwitchMode,
+  onToggleMapFlag,
+  onRecordAnswer,
+  onCompleteSession,
+}: QuizViewProps) {
+  const isBlitz = modeId === 'blitz-countries' || modeId === 'blitz-flags';
+  const isMapIdentify = modeId === 'map-identify';
+  const isMapLocate = modeId === 'map-locate';
+  const isFlagChoices = modeId === 'four-flags' || modeId === 'blitz-flags';
+  const isSixChoices = modeId === 'six-choices';
+  const isCapitals = modeId === 'capitals' || modeId === 'capitals-reverse';
+  const choiceCount = isSixChoices ? 6 : 4;
+
+  const packMeta = PACK_BY_ID.get(packId);
+  const baseMapRegion: MapRegion = packMeta?.continent ?? 'World';
+
+  // Freeze initial queue for this session (or custom missed-countries drill)
+  const [sessionPool, setSessionPool] = useState<Country[]>(() =>
+    buildPrioritizedQueue(packCountries, progressMap),
+  );
+  const [questionIndex, setQuestionIndex] = useState(0);
+  const [lives, setLives] = useState(MAX_LIVES);
+  const [score, setScore] = useState(0);
+  const [answeredCount, setAnsweredCount] = useState(0);
+  const [streak, setStreak] = useState(0);
+  const [bestStreak, setBestStreak] = useState(0);
+  const [missedCodes, setMissedCodes] = useState<string[]>([]);
+  const [timeLeft, setTimeLeft] = useState(BLITZ_SECONDS);
+  const [finished, setFinished] = useState(false);
+
+  // Per-question state
+  const [selectedCode, setSelectedCode] = useState<string | null>(null);
+  const [eliminatedCodes, setEliminatedCodes] = useState<string[]>([]);
+  const [hintUsed, setHintUsed] = useState(false);
+  const [mapRegionHint, setMapRegionHint] = useState(false);
+  const [wrongMapLabel, setWrongMapLabel] = useState<string | null>(null);
+
+  const advanceTimerRef = useRef<number | null>(null);
+  const sessionRecordedRef = useRef(false);
+
+  // Reset session when packId or modeId changes
+  useEffect(() => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    setSessionPool(buildPrioritizedQueue(packCountries, progressMap));
+    setQuestionIndex(0);
+    setLives(MAX_LIVES);
+    setScore(0);
+    setAnsweredCount(0);
+    setStreak(0);
+    setBestStreak(0);
+    setMissedCodes([]);
+    setTimeLeft(BLITZ_SECONDS);
+    setFinished(false);
+    setSelectedCode(null);
+    setEliminatedCodes([]);
+    setHintUsed(false);
+    setMapRegionHint(false);
+    setWrongMapLabel(null);
+    sessionRecordedRef.current = false;
+    // Intentionally reset only when packId or modeId changes
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [packId, modeId]);
+
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current !== null) {
+        window.clearTimeout(advanceTimerRef.current);
+      }
+    };
+  }, []);
+
+  // Blitz 60s countdown timer
+  useEffect(() => {
+    if (!isBlitz || finished) return;
+    const id = window.setInterval(() => {
+      setTimeLeft((prev) => {
+        if (prev <= 1) {
+          window.clearInterval(id);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [isBlitz, finished]);
+
+  useEffect(() => {
+    if (isBlitz && timeLeft === 0 && !finished) {
+      setFinished(true);
+    }
+  }, [isBlitz, timeLeft, finished]);
+
+  // Current target country (blitz wraps around with fresh shuffle seamlessly)
+  const currentTarget = useMemo(() => {
+    if (sessionPool.length === 0) return null;
+    return sessionPool[questionIndex % sessionPool.length] ?? null;
+  }, [sessionPool, questionIndex]);
+
+  // Precompute answer options for non-locate modes
+  const choices = useMemo(() => {
+    if (!currentTarget || isMapLocate) return [];
+    return buildChoices(
+      currentTarget,
+      choiceCount,
+      packCountries.length >= choiceCount ? packCountries : allActiveCountries,
+      allActiveCountries,
+      modeId === 'capitals' ? 'capital' : 'name',
+    );
+  }, [currentTarget, isMapLocate, choiceCount, packCountries, allActiveCountries, modeId]);
+
+  // Persist session summary once finished
+  useEffect(() => {
+    if (!finished || sessionRecordedRef.current) return;
+    sessionRecordedRef.current = true;
+    const total = Math.max(1, answeredCount);
+    const accuracy = Math.round((score / total) * 100);
+    const starred = isBlitz
+      ? score >= 15
+      : answeredCount >= Math.min(10, sessionPool.length) && accuracy >= 80 && lives > 0;
+    onCompleteSession(packId, modeId, {
+      score,
+      total: answeredCount,
+      bestStreak,
+      accuracy,
+      starred,
+    });
+    playSound('complete', settings.soundEnabled);
+  }, [
+    finished,
+    answeredCount,
+    score,
+    isBlitz,
+    sessionPool.length,
+    lives,
+    onCompleteSession,
+    packId,
+    modeId,
+    bestStreak,
+    settings.soundEnabled,
+  ]);
+
+  const restartWithPool = useCallback((pool: readonly Country[]) => {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    setSessionPool(buildPrioritizedQueue(pool, {}));
+    setQuestionIndex(0);
+    setLives(MAX_LIVES);
+    setScore(0);
+    setAnsweredCount(0);
+    setStreak(0);
+    setBestStreak(0);
+    setMissedCodes([]);
+    setTimeLeft(BLITZ_SECONDS);
+    setFinished(false);
+    setSelectedCode(null);
+    setEliminatedCodes([]);
+    setHintUsed(false);
+    setMapRegionHint(false);
+    setWrongMapLabel(null);
+    sessionRecordedRef.current = false;
+  }, []);
+
+  const handleAnswer = useCallback(
+    (pickedCode: string) => {
+      if (!currentTarget || selectedCode !== null || finished) return;
+      const isCorrect = pickedCode === currentTarget.code;
+      setSelectedCode(pickedCode);
+      setAnsweredCount((n) => n + 1);
+      onRecordAnswer(currentTarget.code, isCorrect);
+
+      if (isCorrect) {
+        playSound('correct', settings.soundEnabled);
+        setScore((s) => s + 1);
+        setStreak((st) => {
+          const next = st + 1;
+          setBestStreak((b) => Math.max(b, next));
+          return next;
+        });
+        setWrongMapLabel(null);
+      } else {
+        playSound('wrong', settings.soundEnabled);
+        setStreak(0);
+        setMissedCodes((prev) =>
+          prev.includes(currentTarget.code) ? prev : [...prev, currentTarget.code],
+        );
+        if (isMapLocate) {
+          const tapped = COUNTRY_BY_CODE.get(pickedCode);
+          setWrongMapLabel(tapped ? tapped.name : 'Wrong country');
+        }
+        if (!isBlitz) {
+          setLives((l) => Math.max(0, l - 1));
+        }
+      }
+
+      const nextLives = !isCorrect && !isBlitz ? lives - 1 : lives;
+      const reachedEnd = !isBlitz && questionIndex + 1 >= sessionPool.length;
+      const willFinish = nextLives <= 0 || reachedEnd;
+
+      const delay = isBlitz
+        ? isCorrect
+          ? 260
+          : 620
+        : isCorrect
+          ? 440
+          : isMapLocate
+            ? 1150
+            : 900;
+
+      advanceTimerRef.current = window.setTimeout(() => {
+        advanceTimerRef.current = null;
+        if (willFinish) {
+          setFinished(true);
+          return;
+        }
+        setSelectedCode(null);
+        setEliminatedCodes([]);
+        setHintUsed(false);
+        setMapRegionHint(false);
+        setWrongMapLabel(null);
+        setQuestionIndex((idx) => idx + 1);
+      }, delay);
+    },
+    [
+      currentTarget,
+      selectedCode,
+      finished,
+      onRecordAnswer,
+      settings.soundEnabled,
+      isMapLocate,
+      isBlitz,
+      lives,
+      questionIndex,
+      sessionPool.length,
+    ],
+  );
+
+  // Desktop keyboard shortcuts (1..6) for fast navigation and verification
+  useEffect(() => {
+    if (finished || isMapLocate || selectedCode !== null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const n = Number(e.key);
+      if (n >= 1 && n <= choices.length) {
+        const picked = choices[n - 1];
+        if (picked && !eliminatedCodes.includes(picked.code)) {
+          handleAnswer(picked.code);
+        }
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [finished, isMapLocate, selectedCode, choices, eliminatedCodes, handleAnswer]);
+
+  const handleHint = () => {
+    if (!currentTarget || hintUsed || selectedCode !== null || isBlitz) return;
+    playSound('tap', settings.soundEnabled);
+    if (isMapLocate) {
+      setMapRegionHint(true);
+      setHintUsed(true);
+      return;
+    }
+    const wrongChoices = choices.filter((c) => c.code !== currentTarget.code);
+    const eliminateCount = Math.floor(choices.length / 2);
+    setEliminatedCodes(wrongChoices.slice(0, eliminateCount).map((c) => c.code));
+    setHintUsed(true);
+  };
+
+  if (!currentTarget) {
+    return (
+      <div className="app-viewport flex flex-col items-center justify-center bg-[var(--bg)] px-6 text-center">
+        <p className="text-sm font-medium">No countries in this pack.</p>
+        <button
+          type="button"
+          onClick={onBack}
+          className="btn-press mt-4 rounded-xl bg-[var(--surface)] px-4 py-2 text-sm font-medium"
+          style={{ border: '1px solid var(--border)' }}
+        >
+          Go Back
+        </button>
+      </div>
+    );
+  }
+
+  // Round Summary Screen
+  if (finished) {
+    const accuracy = answeredCount > 0 ? Math.round((score / answeredCount) * 100) : 0;
+    const starred = isBlitz
+      ? score >= 15
+      : answeredCount >= Math.min(10, sessionPool.length) && accuracy >= 80 && lives > 0;
+    const missedCountries = missedCodes
+      .map((code) => COUNTRY_BY_CODE.get(code))
+      .filter((c): c is Country => Boolean(c));
+
+    return (
+      <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
+        <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 safe-top safe-bottom pb-8">
+          <header className="flex items-center justify-between pt-1">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Back to Pack"
+              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+              style={{ border: '1px solid var(--border)' }}
+            >
+              <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
+            </button>
+            <span className="text-xs font-medium text-[var(--text-muted)]">Session Summary</span>
+            <div className="w-9" />
+          </header>
+
+          <div className="surface-static flex flex-col items-center rounded-2xl px-5 py-6 text-center">
+            <div
+              className={`flex h-12 w-12 items-center justify-center rounded-2xl ${
+                starred
+                  ? 'bg-[var(--star-soft)] text-[var(--star)]'
+                  : 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'
+              }`}
+            >
+              {starred ? (
+                <Star className="h-6 w-6 fill-current" strokeWidth={1.75} />
+              ) : (
+                <Sparkles className="h-6 w-6" strokeWidth={1.75} />
+              )}
+            </div>
+            <h2 className="mt-3 text-xl font-semibold tracking-tight">
+              {starred ? 'Mode Starred!' : lives === 0 ? 'Out of Lives' : 'Round Complete'}
+            </h2>
+            <p className="mt-1 text-xs text-[var(--text-muted)]">
+              {isBlitz
+                ? `${score} correct in 60 seconds`
+                : `${score} of ${answeredCount} correct`}
+            </p>
+
+            <div className="mt-5 grid w-full grid-cols-3 gap-2">
+              <div className="rounded-xl bg-[var(--surface-subtle)] py-3">
+                <div className="tabular-nums text-lg font-semibold">{score}</div>
+                <div className="text-[11px] text-[var(--text-muted)]">Score</div>
+              </div>
+              <div className="rounded-xl bg-[var(--surface-subtle)] py-3">
+                <div className="tabular-nums text-lg font-semibold">{accuracy}%</div>
+                <div className="text-[11px] text-[var(--text-muted)]">Accuracy</div>
+              </div>
+              <div className="rounded-xl bg-[var(--surface-subtle)] py-3">
+                <div className="tabular-nums text-lg font-semibold">{bestStreak}</div>
+                <div className="text-[11px] text-[var(--text-muted)]">Best Streak</div>
+              </div>
+            </div>
+          </div>
+
+          {missedCountries.length > 0 && (
+            <section className="flex flex-col gap-2">
+              <div className="flex items-center justify-between px-0.5">
+                <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+                  Missed ({missedCountries.length})
+                </h3>
+                <span className="text-[11px] text-[var(--text-muted)]">Added to Weak Spots</span>
+              </div>
+              <div className="surface-static flex max-h-52 flex-col divide-y divide-[var(--border)] overflow-y-auto rounded-2xl">
+                {missedCountries.map((c) => (
+                  <div key={c.code} className="flex items-center gap-3 px-3.5 py-2.5">
+                    <Flag code={c.code} name={c.name} className="w-10 shrink-0 rounded-[4px]" />
+                    <div className="min-w-0 flex-1">
+                      <div className="truncate text-sm font-medium">{c.name}</div>
+                      <div className="truncate text-xs text-[var(--text-muted)]">{c.capital}</div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
+
+          <div className="flex flex-col gap-2.5">
+            {missedCountries.length > 0 && (
+              <button
+                type="button"
+                onClick={() => restartWithPool(missedCountries)}
+                className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] py-3.5 text-sm font-semibold text-white"
+              >
+                <Sparkles className="h-4 w-4" strokeWidth={2} />
+                Practice Missed ({missedCountries.length})
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => restartWithPool(packCountries)}
+              className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] py-3.5 text-sm font-semibold text-[var(--text)]"
+              style={{ border: '1px solid var(--border-strong)' }}
+            >
+              <RotateCcw className="h-4 w-4" strokeWidth={1.9} />
+              Play Again
+            </button>
+            <button
+              type="button"
+              onClick={onBack}
+              className="btn-press w-full rounded-2xl py-3 text-sm font-medium text-[var(--text-muted)]"
+            >
+              Back to Pack
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Determine active map region
+  const activeMapRegion: MapRegion = isMapIdentify
+    ? currentTarget.continent
+    : mapRegionHint && baseMapRegion === 'World'
+      ? currentTarget.continent
+      : baseMapRegion;
+
+  const canUseHint =
+    !isBlitz &&
+    !hintUsed &&
+    selectedCode === null &&
+    (!isMapLocate || baseMapRegion === 'World');
+
+  const mapHighlightCode = isMapIdentify
+    ? currentTarget.code
+    : selectedCode !== null
+      ? currentTarget.code
+      : null;
+
+  const mapHighlightTone: 'accent' | 'success' | 'error' =
+    selectedCode === null
+      ? 'accent'
+      : selectedCode === currentTarget.code
+        ? 'success'
+        : 'success';
+
+  const mapWrongCode =
+    selectedCode !== null && selectedCode !== currentTarget.code ? selectedCode : null;
+
+  return (
+    <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
+      <div className="mx-auto flex h-full w-full max-w-xl flex-col px-4 safe-top safe-bottom">
+        {/* Top Quiz Header */}
+        <header className="flex shrink-0 items-center justify-between gap-2 pb-2">
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={onBack}
+              aria-label="Exit Quiz"
+              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
+              style={{ border: '1px solid var(--border)' }}
+            >
+              <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
+            </button>
+
+            {!isBlitz && (!isMapLocate || baseMapRegion === 'World') && (
+              <button
+                type="button"
+                onClick={handleHint}
+                disabled={!canUseHint}
+                aria-label={isMapLocate ? 'Focus continent hint' : '50/50 hint'}
+                className="btn-press flex h-9 items-center gap-1 rounded-xl bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--text)] disabled:opacity-35"
+                style={{ border: '1px solid var(--border)' }}
+              >
+                {isMapLocate ? (
+                  <>
+                    <Compass className="h-3.5 w-3.5 text-[var(--accent-strong)]" strokeWidth={1.9} />
+                    <span>Region</span>
+                  </>
+                ) : (
+                  <span className="tabular-nums">50/50</span>
+                )}
+              </button>
+            )}
+          </div>
+
+          {/* Center Progress / Streak */}
+          <div className="flex items-center gap-3 tabular-nums">
+            <span className="text-xs font-medium text-[var(--text-muted)]">
+              {isBlitz
+                ? `${score} pts`
+                : `${Math.min(questionIndex + 1, sessionPool.length)} / ${sessionPool.length}`}
+            </span>
+            {streak > 0 && (
+              <span className="inline-flex items-center gap-0.5 rounded-full bg-[var(--star-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--star)]">
+                <Flame className="h-3 w-3 fill-current" strokeWidth={2} />
+                {streak}
+              </span>
+            )}
+          </div>
+
+          {/* Right: Lives or Blitz Timer + Settings */}
+          <div className="flex items-center gap-2">
+            {isBlitz ? (
+              <div
+                className={`flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold tabular-nums ${
+                  timeLeft <= 10
+                    ? 'bg-[var(--error-soft)] text-[var(--error)]'
+                    : 'bg-[var(--surface)] text-[var(--text)]'
+                }`}
+                style={{ border: '1px solid var(--border)' }}
+              >
+                <Timer className="h-3.5 w-3.5" strokeWidth={2} />
+                <span>{timeLeft}s</span>
+              </div>
+            ) : (
+              <div className="flex items-center gap-1" aria-label={`${lives} lives left`}>
+                {Array.from({ length: MAX_LIVES }).map((_, idx) => (
+                  <Heart
+                    key={idx}
+                    className={`h-4 w-4 transition-all duration-150 ${
+                      idx < lives
+                        ? 'fill-[var(--error)] text-[var(--error)]'
+                        : 'text-[var(--text-dim)] opacity-30'
+                    }`}
+                    strokeWidth={1.8}
+                  />
+                ))}
+              </div>
+            )}
+
+            <button
+              type="button"
+              onClick={onOpenSettings}
+              aria-label="Open Settings"
+              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
+              style={{ border: '1px solid var(--border)' }}
+            >
+              <Settings className="h-4 w-4" strokeWidth={1.75} />
+            </button>
+          </div>
+        </header>
+
+        {/* Progress / Countdown Thin Bar */}
+        <div className="mb-3 h-1 w-full shrink-0 overflow-hidden rounded-full bg-[var(--surface-active)]">
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${
+              isBlitz && timeLeft <= 10 ? 'bg-[var(--error)]' : 'bg-[var(--accent)]'
+            }`}
+            style={{
+              width: isBlitz
+                ? `${(timeLeft / BLITZ_SECONDS) * 100}%`
+                : `${((questionIndex + (selectedCode ? 1 : 0)) / Math.max(1, sessionPool.length)) * 100}%`,
+            }}
+          />
+        </div>
+
+        {/* CENTER STAGE (flex-1 min-h-0 guarantees zero-scroll fit on every iPhone size) */}
+        <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden">
+          {/* Mode: Locate on Map (Interactive Full-Stage Map) */}
+          {isMapLocate && (
+            <div className="flex h-full w-full flex-col gap-2.5">
+              <div className="surface-static flex shrink-0 items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
+                <div className="flex min-w-0 items-center gap-3">
+                  {settings.showFlagInMapLocate && (
+                    <Flag
+                      code={currentTarget.code}
+                      name={currentTarget.name}
+                      priority
+                      className="w-11 shrink-0 rounded-[5px]"
+                    />
+                  )}
+                  <div className="min-w-0">
+                    <div className="text-[11px] font-medium text-[var(--text-muted)]">
+                      Tap on map{mapRegionHint ? ` · ${currentTarget.continent}` : ''}
+                    </div>
+                    <div className="truncate text-base font-semibold leading-tight">
+                      {currentTarget.name}
+                    </div>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={onToggleMapFlag}
+                  aria-label="Toggle flag preview"
+                  className="btn-press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-active)] text-[var(--text-muted)]"
+                >
+                  {settings.showFlagInMapLocate ? (
+                    <Eye className="h-4 w-4" strokeWidth={1.8} />
+                  ) : (
+                    <EyeOff className="h-4 w-4" strokeWidth={1.8} />
+                  )}
+                </button>
+              </div>
+
+              <div className="relative min-h-0 flex-1">
+                <MapView
+                  region={activeMapRegion}
+                  mode="locate"
+                  activeCountries={allActiveCountries}
+                  highlightCode={mapHighlightCode}
+                  highlightTone={mapHighlightTone}
+                  wrongCode={mapWrongCode}
+                  interactive
+                  onSelectCountry={handleAnswer}
+                  className="h-full w-full"
+                />
+                {wrongMapLabel && (
+                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-[var(--error)] px-3 py-1 text-xs font-semibold text-white shadow-lg">
+                    That was {wrongMapLabel}
+                  </div>
+                )}
+                {selectedCode === currentTarget.code && (
+                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-[var(--success)] px-3 py-1 text-xs font-semibold text-white shadow-lg">
+                    Correct · {currentTarget.name}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Mode: Map Identify */}
+          {isMapIdentify && (
+            <div className="flex h-full w-full flex-col gap-2">
+              <div className="flex shrink-0 items-center justify-between px-0.5 text-xs text-[var(--text-muted)]">
+                <span>Region: {currentTarget.continent}</span>
+                {currentTarget.isMicrostate && (
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-strong)]">
+                    Microstate Pin
+                  </span>
+                )}
+              </div>
+              <MapView
+                region={currentTarget.continent}
+                mode="identify"
+                activeCountries={allActiveCountries}
+                highlightCode={currentTarget.code}
+                highlightTone={
+                  selectedCode === null
+                    ? 'accent'
+                    : selectedCode === currentTarget.code
+                      ? 'success'
+                      : 'error'
+                }
+                interactive
+                className="min-h-0 flex-1 w-full"
+              />
+            </div>
+          )}
+
+          {/* Mode: Capitals (Country -> Capital OR Capital -> Country) */}
+          {isCapitals && (
+            <div className="flex w-full flex-col items-center justify-center gap-3.5 px-2">
+              <button
+                type="button"
+                onClick={() =>
+                  onSwitchMode(modeId === 'capitals' ? 'capitals-reverse' : 'capitals')
+                }
+                className="btn-press inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 py-1 text-[11px] font-medium text-[var(--text-muted)]"
+                style={{ border: '1px solid var(--border)' }}
+              >
+                <ArrowLeftRight className="h-3 w-3" strokeWidth={2} />
+                {modeId === 'capitals' ? 'Country → Capital' : 'Capital → Country'}
+              </button>
+
+              {modeId === 'capitals' ? (
+                <>
+                  <Flag
+                    code={currentTarget.code}
+                    name={currentTarget.name}
+                    priority
+                    className="w-40 max-w-[52vw] rounded-xl shadow-md"
+                  />
+                  <div className="text-center">
+                    <div className="text-xs text-[var(--text-muted)]">What is the capital of</div>
+                    <h2 className="mt-0.5 text-2xl font-semibold tracking-tight text-balance">
+                      {currentTarget.name}
+                    </h2>
+                  </div>
+                </>
+              ) : (
+                <div className="surface-static flex w-full max-w-sm flex-col items-center rounded-2xl px-6 py-8 text-center">
+                  <div className="text-xs font-medium text-[var(--text-muted)]">
+                    Which country has the capital
+                  </div>
+                  <h2 className="mt-2 text-2xl font-semibold tracking-tight text-balance">
+                    {currentTarget.capital}
+                  </h2>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* Mode: 4 Flags or 1 Min Flags (Prompt = Country Name) */}
+          {isFlagChoices && (
+            <div className="flex w-full flex-col items-center justify-center px-2 text-center">
+              <span className="text-xs font-medium text-[var(--text-muted)]">
+                Select the flag of
+              </span>
+              <h2 className="mt-1.5 text-2xl font-semibold tracking-tight text-balance sm:text-3xl">
+                {currentTarget.name}
+              </h2>
+            </div>
+          )}
+
+          {/* Mode: 4 Countries, Six Choices, 1 Min Countries (Prompt = Large Crisp Flag) */}
+          {!isMapLocate && !isMapIdentify && !isCapitals && !isFlagChoices && (
+            <div className="flex w-full items-center justify-center px-2">
+              <Flag
+                code={currentTarget.code}
+                name="Mystery country"
+                priority
+                className="w-64 max-w-[74vw] max-h-[34dvh] rounded-xl shadow-lg"
+              />
+            </div>
+          )}
+        </main>
+
+        {/* BOTTOM ANSWER DOCK (Thumb Zone) */}
+        {!isMapLocate && (
+          <footer className="mt-3 shrink-0 pt-1">
+            {isFlagChoices ? (
+              <div className="grid grid-cols-2 gap-2.5">
+                {choices.map((c) => {
+                  const isEliminated = eliminatedCodes.includes(c.code);
+                  const isCorrect = c.code === currentTarget.code;
+                  const isPicked = selectedCode === c.code;
+                  const showCorrect = selectedCode !== null && isCorrect;
+                  const showWrong = selectedCode !== null && isPicked && !isCorrect;
+
+                  return (
+                    <button
+                      key={c.code}
+                      type="button"
+                      disabled={isEliminated || selectedCode !== null}
+                      onClick={() => handleAnswer(c.code)}
+                      aria-label={c.name}
+                      className="btn-press relative flex items-center justify-center rounded-2xl p-2.5 disabled:cursor-default"
+                      style={{
+                        backgroundColor: showCorrect
+                          ? 'var(--success-soft)'
+                          : showWrong
+                            ? 'var(--error-soft)'
+                            : 'var(--surface)',
+                        border: `1.5px solid ${
+                          showCorrect
+                            ? 'var(--success)'
+                            : showWrong
+                              ? 'var(--error)'
+                              : 'var(--border)'
+                        }`,
+                        opacity: isEliminated ? 0.16 : 1,
+                      }}
+                    >
+                      <Flag code={c.code} name={c.name} priority className="w-full max-w-[144px]" />
+                    </button>
+                  );
+                })}
+              </div>
+            ) : (
+              <div className={`grid grid-cols-2 ${isSixChoices ? 'gap-2' : 'gap-2.5'}`}>
+                {choices.map((c) => {
+                  const isEliminated = eliminatedCodes.includes(c.code);
+                  const isCorrect = c.code === currentTarget.code;
+                  const isPicked = selectedCode === c.code;
+                  const showCorrect = selectedCode !== null && isCorrect;
+                  const showWrong = selectedCode !== null && isPicked && !isCorrect;
+                  const label = modeId === 'capitals' ? c.capital : c.name;
+
+                  return (
+                    <button
+                      key={c.code}
+                      type="button"
+                      disabled={isEliminated || selectedCode !== null}
+                      onClick={() => handleAnswer(c.code)}
+                      className={`btn-press flex items-center justify-center rounded-2xl px-3 text-center font-medium leading-snug text-balance disabled:cursor-default ${
+                        isSixChoices ? 'min-h-[54px] py-2.5 text-[13px]' : 'min-h-[64px] py-3 text-[14px]'
+                      }`}
+                      style={{
+                        backgroundColor: showCorrect
+                          ? 'var(--success-soft)'
+                          : showWrong
+                            ? 'var(--error-soft)'
+                            : 'var(--surface)',
+                        border: `1.5px solid ${
+                          showCorrect
+                            ? 'var(--success)'
+                            : showWrong
+                              ? 'var(--error)'
+                              : 'var(--border)'
+                        }`,
+                        color: showCorrect
+                          ? 'var(--success)'
+                          : showWrong
+                            ? 'var(--error)'
+                            : 'var(--text)',
+                        opacity: isEliminated ? 0.18 : 1,
+                      }}
+                    >
+                      {label}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </footer>
+        )}
+      </div>
+    </div>
+  );
+}

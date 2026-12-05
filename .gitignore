@@ -1,0 +1,8 @@
+node_modules/
+dist/
+dev-dist/
+public/flags/
+.DS_Store
+*.local
+*.log
+.vite/

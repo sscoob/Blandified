@@ -1,0 +1,330 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AtlasView } from './components/AtlasView';
+import { FlashcardsView } from './components/FlashcardsView';
+import { HomeView } from './components/HomeView';
+import { PackMenuView } from './components/PackMenuView';
+import { QuizView } from './components/QuizView';
+import { SettingsModal } from './components/SettingsModal';
+import { getActiveCountries } from './data/countries';
+import {
+  getPackCountries,
+  modeKey,
+  PACK_BY_ID,
+  PACK_MODES,
+} from './lib/packs';
+import { applyCountryResult } from './lib/quiz';
+import {
+  createEmptyData,
+  loadPersistedData,
+  requestPersistentStorage,
+  savePersistedData,
+} from './lib/storage';
+import type {
+  AppSettings,
+  GameModeId,
+  PackId,
+  PersistedData,
+  ScoredModeId,
+} from './types';
+
+type Route =
+  | { view: 'home' }
+  | { view: 'pack'; packId: PackId }
+  | { view: 'track'; track: 'capitals' | 'geography' }
+  | { view: 'play'; packId: PackId; modeId: GameModeId };
+
+const VALID_MODES = new Set<string>([
+  ...PACK_MODES.map((m) => m.id),
+  'capitals-reverse',
+]);
+
+function parseHash(hash: string): Route {
+  const clean = hash.replace(/^#\/?/, '').trim();
+  if (!clean) return { view: 'home' };
+  const parts = clean.split('/');
+  if (parts[0] === 'pack' && parts[1] && PACK_BY_ID.has(parts[1] as PackId)) {
+    return { view: 'pack', packId: parts[1] as PackId };
+  }
+  if (parts[0] === 'track' && (parts[1] === 'capitals' || parts[1] === 'geography')) {
+    return { view: 'track', track: parts[1] };
+  }
+  if (
+    parts[0] === 'play' &&
+    parts[1] &&
+    parts[2] &&
+    PACK_BY_ID.has(parts[1] as PackId) &&
+    VALID_MODES.has(parts[2])
+  ) {
+    return {
+      view: 'play',
+      packId: parts[1] as PackId,
+      modeId: parts[2] as GameModeId,
+    };
+  }
+  return { view: 'home' };
+}
+
+function navigateHash(path: string): void {
+  const target = `#/${path.replace(/^\/+/, '')}`;
+  if (window.location.hash !== target) {
+    window.location.hash = target;
+  }
+}
+
+export function App() {
+  const [data, setData] = useState<PersistedData>(() => createEmptyData());
+  const [hydrated, setHydrated] = useState(false);
+  const [storagePersisted, setStoragePersisted] = useState(false);
+  const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
+  const [settingsOpen, setSettingsOpen] = useState(false);
+
+  // Hydrate persisted progress from IndexedDB and request iOS/WebKit persistent storage
+  useEffect(() => {
+    let active = true;
+    void loadPersistedData().then((loaded) => {
+      if (!active) return;
+      setData(loaded);
+      setHydrated(true);
+    });
+    void requestPersistentStorage().then((granted) => {
+      if (active) setStoragePersisted(granted);
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // Persist changes after initial hydration
+  useEffect(() => {
+    if (!hydrated) return;
+    void savePersistedData(data);
+  }, [data, hydrated]);
+
+  // Sync theme class and mobile status bar theme-color meta tag
+  useEffect(() => {
+    const isLight = data.settings.theme === 'light';
+    const root = document.documentElement;
+    root.classList.toggle('light', isLight);
+    root.classList.toggle('dark', !isLight);
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) {
+      meta.setAttribute('content', isLight ? '#F8F8FA' : '#09090B');
+    }
+  }, [data.settings.theme]);
+
+  // Listen to hash changes (supports browser & iOS swipe-back seamlessly)
+  useEffect(() => {
+    const onHash = () => setRoute(parseHash(window.location.hash));
+    window.addEventListener('hashchange', onHash);
+    return () => window.removeEventListener('hashchange', onHash);
+  }, []);
+
+  // Esc closes Settings sheet
+  useEffect(() => {
+    if (!settingsOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSettingsOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [settingsOpen]);
+
+  const activeCountries = useMemo(
+    () => getActiveCountries(data.settings.includeTerritories),
+    [data.settings.includeTerritories],
+  );
+
+  const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
+    setData((prev) => ({
+      ...prev,
+      settings: { ...prev.settings, ...patch },
+    }));
+  }, []);
+
+  const handleRecordAnswer = useCallback((code: string, correct: boolean) => {
+    setData((prev) => ({
+      ...prev,
+      countries: {
+        ...prev.countries,
+        [code]: applyCountryResult(prev.countries[code], correct),
+      },
+    }));
+  }, []);
+
+  const handleCompleteSession = useCallback(
+    (
+      packId: PackId,
+      modeId: ScoredModeId,
+      stats: {
+        score: number;
+        total: number;
+        bestStreak: number;
+        accuracy: number;
+        starred: boolean;
+      },
+    ) => {
+      const key = modeKey(packId, modeId);
+      setData((prev) => {
+        const cur = prev.modes[key];
+        return {
+          ...prev,
+          modes: {
+            ...prev.modes,
+            [key]: {
+              bestScore: Math.max(cur?.bestScore ?? 0, stats.score),
+              bestStreak: Math.max(cur?.bestStreak ?? 0, stats.bestStreak),
+              bestAccuracy: Math.max(cur?.bestAccuracy ?? 0, stats.accuracy),
+              starred: Boolean(cur?.starred || stats.starred),
+              plays: (cur?.plays ?? 0) + 1,
+              lastPlayed: Date.now(),
+            },
+          },
+        };
+      });
+    },
+    [],
+  );
+
+  const handleResetPack = useCallback(
+    (packId: PackId, countryCodes: readonly string[]) => {
+      const codeSet = new Set(countryCodes);
+      setData((prev) => {
+        const nextCountries = { ...prev.countries };
+        for (const code of codeSet) {
+          delete nextCountries[code];
+        }
+        const nextModes = { ...prev.modes };
+        for (const key of Object.keys(nextModes)) {
+          if (key.startsWith(`${packId}:`)) {
+            delete nextModes[key];
+          }
+        }
+        return { ...prev, countries: nextCountries, modes: nextModes };
+      });
+    },
+    [],
+  );
+
+  const handleResetAll = useCallback(() => {
+    setData((prev) => ({
+      ...createEmptyData(),
+      settings: prev.settings,
+    }));
+  }, []);
+
+  const openPack = useCallback((packId: PackId) => navigateHash(`pack/${packId}`), []);
+  const startMode = useCallback(
+    (packId: PackId, modeId: GameModeId) => navigateHash(`play/${packId}/${modeId}`),
+    [],
+  );
+  const goHome = useCallback(() => navigateHash(''), []);
+
+  let screen: React.ReactNode = null;
+
+  if (route.view === 'home') {
+    screen = (
+      <HomeView
+        activeCountries={activeCountries}
+        progressMap={data.countries}
+        modesMap={data.modes}
+        onOpenPack={openPack}
+        onOpenCapitalsTrack={() => navigateHash('track/capitals')}
+        onOpenGeoTrack={() => navigateHash('track/geography')}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+    );
+  } else if (route.view === 'track') {
+    screen = (
+      <PackMenuView
+        packId="all"
+        focusTrack={route.track}
+        packCountries={activeCountries}
+        progressMap={data.countries}
+        modesMap={data.modes}
+        onBack={goHome}
+        onStartMode={startMode}
+        onResetPack={handleResetPack}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+    );
+  } else if (route.view === 'pack') {
+    const packCountries = getPackCountries(route.packId, activeCountries, data.countries);
+    screen = (
+      <PackMenuView
+        packId={route.packId}
+        packCountries={packCountries}
+        progressMap={data.countries}
+        modesMap={data.modes}
+        onBack={goHome}
+        onStartMode={startMode}
+        onResetPack={handleResetPack}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+    );
+  } else {
+    const packCountries = getPackCountries(route.packId, activeCountries, data.countries);
+    const packTitle = PACK_BY_ID.get(route.packId)?.title ?? 'World';
+    const backToPack = () => navigateHash(`pack/${route.packId}`);
+
+    if (route.modeId === 'flashcards') {
+      screen = (
+        <FlashcardsView
+          packTitle={packTitle}
+          packCountries={packCountries}
+          allActiveCountries={activeCountries}
+          progressMap={data.countries}
+          soundEnabled={data.settings.soundEnabled}
+          onBack={backToPack}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onRateCard={handleRecordAnswer}
+        />
+      );
+    } else if (route.modeId === 'atlas') {
+      screen = (
+        <AtlasView
+          packTitle={packTitle}
+          packCountries={packCountries}
+          allActiveCountries={activeCountries}
+          progressMap={data.countries}
+          onBack={backToPack}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      );
+    } else {
+      screen = (
+        <QuizView
+          packId={route.packId}
+          modeId={route.modeId}
+          packCountries={packCountries}
+          allActiveCountries={activeCountries}
+          progressMap={data.countries}
+          settings={data.settings}
+          onBack={backToPack}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onSwitchMode={(nextMode) => startMode(route.packId, nextMode)}
+          onToggleMapFlag={() =>
+            handleUpdateSettings({ showFlagInMapLocate: !data.settings.showFlagInMapLocate })
+          }
+          onRecordAnswer={handleRecordAnswer}
+          onCompleteSession={handleCompleteSession}
+        />
+      );
+    }
+  }
+
+  return (
+    <>
+      {screen}
+      {settingsOpen && (
+        <SettingsModal
+          data={data}
+          storagePersisted={storagePersisted}
+          onClose={() => setSettingsOpen(false)}
+          onUpdateSettings={handleUpdateSettings}
+          onReplaceData={(next) => setData(next)}
+          onResetAll={handleResetAll}
+        />
+      )}
+    </>
+  );
+}

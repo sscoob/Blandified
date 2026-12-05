@@ -1,0 +1,293 @@
+import { useMemo } from 'react';
+import {
+  ChevronRight,
+  Compass,
+  Globe2,
+  Landmark,
+  Settings,
+  Sparkles,
+  Star,
+} from 'lucide-react';
+import { getContinentSilhouettePaths } from '../lib/mapData';
+import {
+  DIFFICULTY_PACKS,
+  getPackCountries,
+  getPackStats,
+  getWeakSpotCountries,
+  isCountryMastered,
+  REGION_PACKS,
+} from '../lib/packs';
+import type { Continent, Country, CountryProgress, ModeBest, PackId } from '../types';
+import { Flag } from './Flag';
+
+interface HomeViewProps {
+  activeCountries: readonly Country[];
+  progressMap: Record<string, CountryProgress>;
+  modesMap: Record<string, ModeBest>;
+  onOpenPack: (packId: PackId) => void;
+  onOpenCapitalsTrack: () => void;
+  onOpenGeoTrack: () => void;
+  onOpenSettings: () => void;
+}
+
+function ContinentSilhouette({ continent }: { continent: Continent }) {
+  const paths = useMemo(() => getContinentSilhouettePaths(continent), [continent]);
+  return (
+    <svg
+      viewBox="0 0 120 78"
+      className="h-10 w-16 text-[var(--text-muted)]"
+      fill="currentColor"
+      aria-hidden="true"
+    >
+      {paths.map((d, idx) => (
+        <path key={idx} d={d} fillOpacity={0.78} />
+      ))}
+    </svg>
+  );
+}
+
+export function HomeView({
+  activeCountries,
+  progressMap,
+  modesMap,
+  onOpenPack,
+  onOpenCapitalsTrack,
+  onOpenGeoTrack,
+  onOpenSettings,
+}: HomeViewProps) {
+  const totalMastered = useMemo(() => {
+    let count = 0;
+    for (const c of activeCountries) {
+      if (isCountryMastered(progressMap[c.code])) count++;
+    }
+    return count;
+  }, [activeCountries, progressMap]);
+
+  const weakSpots = useMemo(
+    () => getWeakSpotCountries(activeCountries, progressMap),
+    [activeCountries, progressMap],
+  );
+
+  const worldStats = useMemo(
+    () => getPackStats('all', activeCountries, progressMap, modesMap),
+    [activeCountries, progressMap, modesMap],
+  );
+
+  return (
+    <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 safe-top safe-bottom pb-10">
+        {/* Top Bar */}
+        <header className="flex items-center justify-between pt-1">
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[22px] font-semibold tracking-tight">Atlas</h1>
+            <span
+              className="tabular-nums rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"
+              style={{ border: '1px solid var(--border)' }}
+            >
+              {totalMastered} / {activeCountries.length} Mastered
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            aria-label="Open Settings"
+            className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
+            style={{ border: '1px solid var(--border)' }}
+          >
+            <Settings className="h-[18px] w-[18px]" strokeWidth={1.75} />
+          </button>
+        </header>
+
+        {/* Smart Review Banner (Weak Spots) */}
+        {weakSpots.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onOpenPack('weak-spots')}
+            className="surface-card flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+            style={{
+              backgroundColor: 'var(--accent-soft)',
+              borderColor: 'rgba(99, 102, 241, 0.32)',
+            }}
+          >
+            <div className="flex items-center gap-3">
+              <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-white">
+                <Sparkles className="h-4 w-4" strokeWidth={1.9} />
+              </div>
+              <div>
+                <div className="text-sm font-semibold text-[var(--text)]">
+                  Practice Weak Spots ({weakSpots.length})
+                </div>
+                <div className="text-xs text-[var(--text-muted)]">
+                  Drill your missed countries first
+                </div>
+              </div>
+            </div>
+            <ChevronRight className="h-4 w-4 shrink-0 text-[var(--accent-strong)]" strokeWidth={2} />
+          </button>
+        )}
+
+        {/* Difficulty Packs (3-column compact grid) */}
+        <section className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+              Difficulty Packs
+            </h2>
+          </div>
+          <div className="grid grid-cols-3 gap-2.5">
+            {DIFFICULTY_PACKS.map((pack) => {
+              const packCountries = getPackCountries(pack.id, activeCountries, progressMap);
+              const stats = getPackStats(pack.id, packCountries, progressMap, modesMap);
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  onClick={() => onOpenPack(pack.id)}
+                  className="surface-card flex flex-col justify-between gap-3 rounded-2xl p-3 text-left"
+                >
+                  <div className="grid grid-cols-2 gap-1">
+                    {pack.previewCodes.slice(0, 4).map((code) => (
+                      <Flag key={code} code={code} name={code.toUpperCase()} className="rounded-[4px]" />
+                    ))}
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <div className="text-[13px] font-semibold leading-tight">{pack.shortTitle}</div>
+                    <div className="flex items-center justify-between text-[11px] text-[var(--text-muted)] tabular-nums">
+                      <span>{stats.percent}%</span>
+                      <span className="inline-flex items-center gap-0.5">
+                        <Star
+                          className={`h-3 w-3 ${stats.starsEarned > 0 ? 'fill-[var(--star)] text-[var(--star)]' : 'text-[var(--text-dim)]'}`}
+                          strokeWidth={1.8}
+                        />
+                        {stats.starsEarned}/{stats.totalStars}
+                      </span>
+                    </div>
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                        style={{ width: `${stats.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Regions (3-column compact grid with vector continent silhouettes) */}
+        <section className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+              Regions
+            </h2>
+          </div>
+          <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+            {REGION_PACKS.map((pack) => {
+              const packCountries = getPackCountries(pack.id, activeCountries, progressMap);
+              const stats = getPackStats(pack.id, packCountries, progressMap, modesMap);
+              return (
+                <button
+                  key={pack.id}
+                  type="button"
+                  onClick={() => onOpenPack(pack.id)}
+                  className="surface-card flex flex-col justify-between gap-2.5 rounded-2xl p-3 text-left"
+                >
+                  <div className="flex items-start justify-between">
+                    {pack.continent && <ContinentSilhouette continent={pack.continent} />}
+                    <span className="tabular-nums text-[11px] font-medium text-[var(--text-dim)]">
+                      {stats.total}
+                    </span>
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <div className="flex items-baseline justify-between gap-1">
+                      <span className="truncate text-[13px] font-semibold">{pack.shortTitle}</span>
+                      <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
+                        {stats.mastered}/{stats.total}
+                      </span>
+                    </div>
+                    <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
+                      <div
+                        className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                        style={{ width: `${stats.percent}%` }}
+                      />
+                    </div>
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+        </section>
+
+        {/* Global Tracks */}
+        <section className="flex flex-col gap-2.5">
+          <div className="flex items-center justify-between px-0.5">
+            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+              Global Tracks
+            </h2>
+          </div>
+          <div className="flex flex-col gap-2.5">
+            {/* All Flags */}
+            <button
+              type="button"
+              onClick={() => onOpenPack('all')}
+              className="surface-card flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text)]">
+                  <Globe2 className="h-5 w-5" strokeWidth={1.75} />
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold">All Flags</div>
+                  <div className="text-xs text-[var(--text-muted)] tabular-nums">
+                    {activeCountries.length} nations · {worldStats.starsEarned}/{worldStats.totalStars} modes starred
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" strokeWidth={2} />
+            </button>
+
+            {/* Capitals */}
+            <button
+              type="button"
+              onClick={onOpenCapitalsTrack}
+              className="surface-card flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text)]">
+                  <Landmark className="h-5 w-5" strokeWidth={1.75} />
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold">Capitals</div>
+                  <div className="text-xs text-[var(--text-muted)]">
+                    Country ↔ Capital drills across the world
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" strokeWidth={2} />
+            </button>
+
+            {/* World Geography / Interactive Map */}
+            <button
+              type="button"
+              onClick={onOpenGeoTrack}
+              className="surface-card flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+            >
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text)]">
+                  <Compass className="h-5 w-5" strokeWidth={1.75} />
+                </div>
+                <div>
+                  <div className="text-[15px] font-semibold">World Geography</div>
+                  <div className="text-xs text-[var(--text-muted)]">
+                    Map Identify &amp; Locate on Map with microstate pins
+                  </div>
+                </div>
+              </div>
+              <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" strokeWidth={2} />
+            </button>
+          </div>
+        </section>
+      </div>
+    </div>
+  );
+}

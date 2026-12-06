@@ -400,18 +400,42 @@ function QuizSession({
           </header>
 
           <div className="surface-static flex flex-col items-center rounded-2xl px-5 py-6 text-center">
-            <div
-              className={`flex h-12 w-12 items-center justify-center rounded-2xl ${
-                starred
-                  ? 'bg-[var(--star-soft)] text-[color-mix(in_srgb,var(--star)_50%,var(--text))]'
-                  : 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'
-              }`}
-            >
-              {starred ? (
-                <Star className="h-6 w-6 fill-current" strokeWidth={1.75} />
-              ) : (
-                <Sparkles className="h-6 w-6" strokeWidth={1.75} />
-              )}
+            <div className="relative flex h-16 w-16 items-center justify-center">
+              <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="28"
+                  fill="none"
+                  stroke="var(--surface-active)"
+                  strokeWidth="4"
+                />
+                <circle
+                  cx="32"
+                  cy="32"
+                  r="28"
+                  fill="none"
+                  stroke={starred ? 'var(--star)' : accuracy >= 80 ? 'var(--success)' : 'var(--accent)'}
+                  strokeWidth="4"
+                  strokeLinecap="round"
+                  strokeDasharray={175.93}
+                  strokeDashoffset={175.93 * (1 - accuracy / 100)}
+                  className="transition-[stroke-dashoffset] duration-700 ease-out"
+                />
+              </svg>
+              <div
+                className={`animate-star-pop flex h-11 w-11 items-center justify-center rounded-full ${
+                  starred
+                    ? 'bg-[var(--star-soft)] text-[color-mix(in_srgb,var(--star)_50%,var(--text))]'
+                    : 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'
+                }`}
+              >
+                {starred ? (
+                  <Star className="h-5 w-5 fill-current" strokeWidth={1.85} />
+                ) : (
+                  <Sparkles className="h-5 w-5" strokeWidth={1.85} />
+                )}
+              </div>
             </div>
             <h2 className="mt-3 text-xl font-semibold tracking-tight">
               {starred ? 'Mode Starred!' : lives === 0 ? 'Out of Lives' : 'Round Complete'}
@@ -559,17 +583,22 @@ function QuizSession({
             )}
           </div>
 
-          {/* Center Progress / Streak */}
-          <div className="flex flex-col items-center gap-0.5 tabular-nums">
+          {/* Center Progress / Streak (vertically & horizontally dead-center) */}
+          <div className="flex items-center justify-center gap-1.5 tabular-nums">
             <span className="whitespace-nowrap text-xs font-medium text-[var(--text-muted)]">
               {isBlitz
                 ? `${score} pts`
                 : `${Math.min(questionIndex + 1, sessionPool.length)} / ${sessionPool.length}`}
             </span>
-            <span className={`inline-flex items-center justify-center gap-0.5 rounded-full bg-[var(--star-soft)] px-1.5 text-xs font-semibold text-[color-mix(in_srgb,var(--star)_50%,var(--text))] ${streak === 0 ? 'invisible' : ''}`}>
-              <Flame className="h-3 w-3 fill-current" strokeWidth={2} />
-              {streak}
-            </span>
+            {streak > 0 && (
+              <span
+                key={streak}
+                className="animate-streak-pop inline-flex items-center justify-center gap-0.5 rounded-full bg-[var(--star-soft)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-[color-mix(in_srgb,var(--star)_50%,var(--text))]"
+              >
+                <Flame className="h-3 w-3 fill-current" strokeWidth={2} />
+                {streak}
+              </span>
+            )}
           </div>
 
           {/* Right: Lives or Blitz Timer + Settings */}
@@ -635,7 +664,7 @@ function QuizSession({
         {/* CENTER STAGE (flex-1 min-h-0 guarantees zero-scroll fit on every iPhone size) */}
         <main className={`relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl flag-stage-vignette ${mapWrongCode ? 'animate-stage-error' : ''}`}>
           {lostHeart && (
-            <div role="status" className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--error)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--error-text)] tabular-nums">
+            <div role="status" className="animate-pill-in pointer-events-none absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--error)] bg-[var(--surface)]/95 px-2.5 py-1 text-xs font-semibold text-[var(--error-text)] tabular-nums backdrop-blur-md">
               <Heart className="h-3 w-3 fill-current text-[var(--error)]" aria-hidden="true" />
               Incorrect -1
             </div>
@@ -689,17 +718,18 @@ function QuizSession({
                   highlightCode={mapHighlightCode}
                   highlightTone="success"
                   wrongCode={mapWrongCode}
+                  targetIsMicrostate={currentTarget.isMicrostate}
                   interactive
                   onSelectCountry={handleAnswer}
                   className="h-full w-full"
                 />
                 {wrongMapLabel && (
-                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--error)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--error-text)] shadow-lg">
+                  <div className="animate-pill-in pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--error)] bg-[var(--surface)]/95 px-3 py-1 text-xs font-semibold text-[var(--error-text)] shadow-lg backdrop-blur-md">
                     That was {wrongMapLabel}
                   </div>
                 )}
                 {selectedCode === currentTarget.code && (
-                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--success)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--success-text)] shadow-lg">
+                  <div className="animate-pill-in pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full border border-[var(--success)] bg-[var(--surface)]/95 px-3 py-1 text-xs font-semibold text-[var(--success-text)] shadow-lg backdrop-blur-md">
                     Correct · {currentTarget.name}
                   </div>
                 )}
@@ -733,7 +763,7 @@ function QuizSession({
 
           {/* Mode: Capitals (Country -> Capital OR Capital -> Country) */}
           {isCapitals && (
-            <div className="flex w-full flex-col items-center justify-center gap-3.5 px-2">
+            <div key={questionKey} className="question-enter flex w-full flex-col items-center justify-center gap-3.5 px-2">
               <button
                 type="button"
                 onClick={() => {
@@ -777,7 +807,7 @@ function QuizSession({
 
           {/* Mode: 4 Flags or 1 Min Flags (Prompt = Country Name) */}
           {isFlagChoices && (
-            <div className="flex w-full flex-col items-center justify-center px-2 text-center">
+            <div key={questionKey} className="question-enter flex w-full flex-col items-center justify-center px-2 text-center">
               <span className="text-xs font-medium text-[var(--text-muted)]">
                 Select the flag of
               </span>
@@ -789,7 +819,7 @@ function QuizSession({
 
           {/* Mode: 4 Countries, Six Choices, 1 Min Countries (Prompt = Large Crisp Flag) */}
           {!isMapLocate && !isMapIdentify && !isCapitals && !isFlagChoices && (
-            <div className="flex w-full items-center justify-center px-2">
+            <div key={questionKey} className="question-enter flex w-full items-center justify-center px-2">
               <Flag
                 code={currentTarget.code}
                 name="Mystery country"
@@ -834,7 +864,7 @@ function QuizSession({
                   >
                     {isFlagChoices ? <Flag code={c.code} name={c.name} priority className="w-full max-w-[144px]" /> : label}
                     {(showCorrect || showWrong) && (
-                      <span aria-hidden="true" className={`absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--surface)] ${showCorrect ? 'bg-[var(--success-text)]' : 'bg-[var(--error-text)]'}`}>
+                      <span aria-hidden="true" className={`animate-badge-pop absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--surface)] ${showCorrect ? 'bg-[var(--success-text)]' : 'bg-[var(--error-text)]'}`}>
                         {showCorrect ? <Check className="h-3.5 w-3.5" strokeWidth={2.8} /> : <X className="h-3.5 w-3.5" strokeWidth={2.8} />}
                       </span>
                     )}

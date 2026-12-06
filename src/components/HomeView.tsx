@@ -81,9 +81,10 @@ export function HomeView({
           <div className="flex items-center gap-2.5">
             <h1 className="text-[22px] font-semibold tracking-tight">Atlas</h1>
             <span
-              className="tabular-nums rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"
+              className="tabular-nums inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"
               style={{ border: '1px solid var(--border-card)' }}
             >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
               {totalMastered} / {activeCountries.length} Mastered
             </span>
           </div>
@@ -105,7 +106,8 @@ export function HomeView({
           <button
             type="button"
             onClick={() => onOpenPack('weak-spots')}
-            className="weak-spots-banner flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+            className="weak-spots-banner stagger-item flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+            style={{ ['--stagger-i' as string]: 0 }}
           >
             <div className="flex items-center gap-3">
               <div
@@ -134,7 +136,7 @@ export function HomeView({
             </h2>
           </div>
           <div className="grid grid-cols-3 gap-2.5">
-            {DIFFICULTY_PACKS.map((pack) => {
+            {DIFFICULTY_PACKS.map((pack, idx) => {
               const packCountries = getPackCountries(pack.id, activeCountries, progressMap);
               const stats = getPackStats(pack.id, packCountries, progressMap, modesMap);
               return (
@@ -142,7 +144,8 @@ export function HomeView({
                   key={pack.id}
                   type="button"
                   onClick={() => onOpenPack(pack.id)}
-                  className="surface-card flex flex-col justify-between gap-3 rounded-2xl p-3 text-left"
+                  className="surface-card stagger-item flex flex-col justify-between gap-3 rounded-2xl p-3 text-left"
+                  style={{ ['--stagger-i' as string]: idx + 1 }}
                 >
                   <div className="grid grid-cols-2 gap-1">
                     {pack.previewCodes.slice(0, 4).map((code) => (
@@ -163,7 +166,7 @@ export function HomeView({
                     </div>
                     <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
                       <div
-                        className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                        className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500 ease-out"
                         style={{ width: `${stats.percent}%` }}
                       />
                     </div>
@@ -182,7 +185,7 @@ export function HomeView({
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {REGION_PACKS.map((pack) => {
+            {REGION_PACKS.map((pack, idx) => {
               const packCountries = getPackCountries(pack.id, activeCountries, progressMap);
               const stats = getPackStats(pack.id, packCountries, progressMap, modesMap);
               return (
@@ -190,7 +193,8 @@ export function HomeView({
                   key={pack.id}
                   type="button"
                   onClick={() => onOpenPack(pack.id)}
-                  className="surface-card flex flex-col justify-between gap-2.5 rounded-2xl p-3 text-left"
+                  className="surface-card stagger-item flex flex-col justify-between gap-2.5 rounded-2xl p-3 text-left"
+                  style={{ ['--stagger-i' as string]: idx + 4 }}
                 >
                   {pack.continent && <ContinentSilhouette continent={pack.continent} />}
                   <div className="flex flex-col gap-1.5">
@@ -202,7 +206,7 @@ export function HomeView({
                     </div>
                     <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
                       <div
-                        className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+                        className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500 ease-out"
                         style={{ width: `${stats.percent}%` }}
                       />
                     </div>
@@ -224,7 +228,8 @@ export function HomeView({
             <button
               type="button"
               onClick={() => onOpenPack('all')}
-              className="surface-card flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+              className="surface-card stagger-item flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+              style={{ ['--stagger-i' as string]: 10 }}
             >
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text)]">
@@ -243,7 +248,8 @@ export function HomeView({
             <button
               type="button"
               onClick={onOpenCapitalsTrack}
-              className="surface-card flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+              className="surface-card stagger-item flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+              style={{ ['--stagger-i' as string]: 11 }}
             >
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text)]">
@@ -262,7 +268,8 @@ export function HomeView({
             <button
               type="button"
               onClick={onOpenGeoTrack}
-              className="surface-card flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+              className="surface-card stagger-item flex items-center justify-between rounded-2xl px-4 py-3.5 text-left"
+              style={{ ['--stagger-i' as string]: 12 }}
             >
               <div className="flex items-center gap-3.5">
                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text)]">

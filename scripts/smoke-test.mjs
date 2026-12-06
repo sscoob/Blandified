@@ -250,6 +250,13 @@ try {
     await sleep(380);
   };
 
+  const artifactsDir = path.join(ROOT, '.smoke-artifacts');
+  fs.mkdirSync(artifactsDir, { recursive: true });
+  const captureShot = async (filename) => {
+    const { data } = await cdp.send('Page.captureScreenshot', { format: 'png' });
+    fs.writeFileSync(path.join(artifactsDir, filename), Buffer.from(data, 'base64'));
+  };
+
   const quizHelpers = `
     const choices = () => [...document.querySelectorAll('[data-choice-code]')];
     const codes = () => choices().map(button => button.dataset.choiceCode);
@@ -404,8 +411,57 @@ try {
   if (!swipedToCard2) throw new Error('Right swipe did not commit and mount card 2/14 unflipped');
   console.log('SMOKE PASS: Flashcard 3D tap flip, short-drag snap-back, and right-swipe commit');
 
-  // Locate on Map: pan-vs-tap suppression + microstate tap + per-question zoom reset
+  // Locate on Map: responsive portrait viewBox, World 1x zero dot clutter, pin separation, pan-vs-tap, Reset Zoom
+  await navigate('#/play/all/map-locate');
+  await captureShot('world-locate.png');
+  const worldMapCheck = await cdp.eval(`(() => {
+    const svg = document.querySelector('main svg[aria-label$=" vector map"]');
+    const vb = svg.getAttribute('viewBox').split(' ').map(Number);
+    const rect = svg.getBoundingClientRect();
+    const aspectDiff = Math.abs((vb[2] / vb[3]) - (rect.width / rect.height));
+    const idlePinsAt1x = document.querySelectorAll('[data-microstate-pin]').length;
+    return { aspectDiff, idlePinsAt1x };
+  })()`);
+  if (worldMapCheck.aspectDiff > 0.08) {
+    throw new Error(`Map viewBox aspect did not match portrait container (diff=${worldMapCheck.aspectDiff})`);
+  }
+  if (worldMapCheck.idlePinsAt1x !== 0) {
+    throw new Error(`World Locate at 1x zoom must have 0 idle microstate dots, got ${worldMapCheck.idlePinsAt1x}`);
+  }
+  console.log('SMOKE PASS: World Locate 1x has 0 cluttered dots and matches portrait container aspect');
+
+  await navigate('#/play/asia/map-locate');
+  await captureShot('asia-locate.png');
+
   await navigate('#/play/europe/map-locate');
+  await captureShot('europe-locate.png');
+  // Verify header counter is vertically aligned with Back button (<= 3px) & no pins collide (< 7px)
+  const europeHeaderAndPins = await cdp.eval(`(() => {
+    const back = document.querySelector('header button[aria-label="Exit Quiz"]').getBoundingClientRect();
+    const counter = document.querySelector('header .tabular-nums span').getBoundingClientRect();
+    const vDiff = Math.abs((back.top + back.height / 2) - (counter.top + counter.height / 2));
+    const pins = [...document.querySelectorAll('[data-microstate-pin]')].map((el) => {
+      const r = el.getBoundingClientRect();
+      return { code: el.dataset.microstatePin, x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    });
+    let minPinDist = Infinity;
+    for (let i = 0; i < pins.length; i++) {
+      for (let j = i + 1; j < pins.length; j++) {
+        minPinDist = Math.min(minPinDist, Math.hypot(pins[j].x - pins[i].x, pins[j].y - pins[i].y));
+      }
+    }
+    return { vDiff, pinCount: pins.length, minPinDist };
+  })()`);
+  if (europeHeaderAndPins.vDiff > 3.5) {
+    throw new Error(`Quiz header counter is vertically misaligned by ${europeHeaderAndPins.vDiff.toFixed(1)}px`);
+  }
+  if (europeHeaderAndPins.minPinDist < 7) {
+    throw new Error(`Overlapping European microstate pins detected (minDist=${europeHeaderAndPins.minPinDist.toFixed(1)}px)`);
+  }
+  console.log(
+    `SMOKE PASS: Header dead-center (vDiff=${europeHeaderAndPins.vDiff.toFixed(1)}px) & ${europeHeaderAndPins.pinCount} separated Europe pins (minDist=${europeHeaderAndPins.minPinDist.toFixed(1)}px)`,
+  );
+
   const mapCenter = await cdp.eval(`(() => {
     const svg = document.querySelector('main svg[aria-label$=" vector map"]');
     const r = svg.getBoundingClientRect();
@@ -448,6 +504,7 @@ try {
 
   // Light Mode + Territories toggle E2E
   await navigate('#/');
+  await captureShot('home-dark.png');
   const lightAndTerritoriesOk = await cdp.eval(`(async () => {
     document.querySelector('button[aria-label="Open Settings"]')?.click();
     await new Promise(r => setTimeout(r, 150));

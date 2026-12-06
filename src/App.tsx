@@ -349,9 +349,20 @@ export function App() {
     }
   }
 
+  const routeKey =
+    route.view === 'home'
+      ? 'home'
+      : route.view === 'track'
+        ? `track:${route.track}`
+        : route.view === 'pack'
+          ? `pack:${route.packId}`
+          : `play:${route.packId}:${route.modeId}`;
+
   return (
     <>
-      {screen}
+      <div key={routeKey} className="view-enter min-h-full">
+        {screen}
+      </div>
       {settingsOpen && (
         <SettingsModal
           data={data}

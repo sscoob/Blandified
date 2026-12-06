@@ -1,13 +1,14 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { geoPath } from 'd3-geo';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { shouldSuppressMapTap } from '../lib/gestures';
 import {
   createRegionProjection,
   getAtlasFeatures,
-  MAP_HEIGHT,
-  MAP_WIDTH,
+  getWorldGraticule,
+  separateOverlappingPins,
   type MapRegion,
+  type PinPoint,
 } from '../lib/mapData';
 import type { Country } from '../types';
 
@@ -18,6 +19,7 @@ interface MapViewProps {
   highlightCode?: string | null;
   highlightTone?: 'accent' | 'success' | 'error';
   wrongCode?: string | null;
+  targetIsMicrostate?: boolean;
   resetKey?: string | number;
   interactive?: boolean;
   onSelectCountry?: (code: string) => void;
@@ -32,11 +34,12 @@ interface Transform {
 
 const MIN_ZOOM = 1;
 const MAX_ZOOM = 7;
+const WORLD_PIN_REVEAL_ZOOM = 1.75;
 
-function clampTransform(t: Transform): Transform {
+function clampTransform(t: Transform, width: number, height: number): Transform {
   const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, t.k));
-  const maxOffsetX = (MAP_WIDTH * (k - 1)) / 2 + 80 * (k - 1);
-  const maxOffsetY = (MAP_HEIGHT * (k - 1)) / 2 + 60 * (k - 1);
+  const maxOffsetX = (width * (k - 1)) / 2 + 48 * (k - 1);
+  const maxOffsetY = (height * (k - 1)) / 2 + 40 * (k - 1);
   const x = Math.min(maxOffsetX, Math.max(-maxOffsetX, t.x));
   const y = Math.min(maxOffsetY, Math.max(-maxOffsetY, t.y));
   return { x, y, k };
@@ -49,13 +52,36 @@ export function MapView({
   highlightCode = null,
   highlightTone = 'accent',
   wrongCode = null,
+  targetIsMicrostate = false,
   resetKey,
   interactive = false,
   onSelectCountry,
   className = '',
 }: MapViewProps) {
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
+  const [size, setSize] = useState<{ w: number; h: number }>({ w: 360, h: 480 });
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 });
+  const [animateTransform, setAnimateTransform] = useState(false);
+
+  // Measure real container aspect ratio (portrait on iPhone, landscape on desktop)
+  useLayoutEffect(() => {
+    const el = containerRef.current;
+    if (!el) return;
+    const measure = () => {
+      const rect = el.getBoundingClientRect();
+      const w = Math.round(rect.width);
+      const h = Math.round(rect.height);
+      if (w >= 80 && h >= 80) {
+        setSize((prev) => (prev.w === w && prev.h === h ? prev : { w, h }));
+      }
+    };
+    measure();
+    if (typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(measure);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Track active pointers for smooth pinch-to-zoom and pan with strict tap-vs-pan suppression
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
@@ -71,13 +97,31 @@ export function MapView({
 
   // Reset pan/zoom and gesture state synchronously before next question paints
   useLayoutEffect(() => {
+    setAnimateTransform(false);
     setTransform({ x: 0, y: 0, k: 1 });
     pointersRef.current.clear();
     gestureRef.current = null;
     suppressTapRef.current = false;
   }, [region, resetKey]);
 
-  const projection = useMemo(() => createRegionProjection(region, MAP_WIDTH, MAP_HEIGHT), [region]);
+  // If user guessed wrong while zoomed in during Locate on Map, smoothly zoom back to 1x so
+  // they immediately see where the highlighted emerald country actually sits.
+  useEffect(() => {
+    if (mode === 'locate' && wrongCode && transform.k > 1.2) {
+      setAnimateTransform(true);
+      setTransform({ x: 0, y: 0, k: 1 });
+    }
+  }, [mode, wrongCode, transform.k]);
+
+  const projection = useMemo(
+    () => createRegionProjection(region, size.w, size.h),
+    [region, size.w, size.h],
+  );
+
+  const graticulePath = useMemo(() => {
+    const d = geoPath(projection)(getWorldGraticule());
+    return d && !/NaN|Infinity/.test(d) ? d : null;
+  }, [projection]);
 
   const renderedFeatures = useMemo(() => {
     const pathGen = geoPath(projection);
@@ -102,41 +146,51 @@ export function MapView({
     return set;
   }, [activeCountries, region]);
 
-  // Microstate markers:
-  // - Map Identify & Preview: ONLY render a marker when the target itself IS a microstate (zero clutter!)
-  // - Locate on Map: render sleek low-profile markers strictly for playable microstates in the region
+  // World view hides idle microstate dot clutter at < 1.75x zoom so continents stay crystal clear.
+  // Highlighted/wrong microstate pins ALWAYS render so answer reveals are unmistakable.
+  const showWorldIdlePins = region !== 'World' || transform.k >= WORLD_PIN_REVEAL_ZOOM;
+
   const microstatePins = useMemo(() => {
-    const pins: Array<{ country: Country; x: number; y: number }> = [];
+    const raw: PinPoint[] = [];
     for (const c of activeCountries) {
       if (!c.isMicrostate) continue;
       const inRegion = region === 'World' || c.continent === region;
       if (!inRegion) continue;
 
+      const isRevealed = c.code === highlightCode || c.code === wrongCode;
       const shouldShow =
-        mode === 'locate' ? true : c.code === highlightCode || c.code === wrongCode;
+        mode === 'locate'
+          ? isRevealed || showWorldIdlePins
+          : isRevealed;
+
       if (!shouldShow) continue;
 
       const pt = projection([c.lng, c.lat]);
       if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
-      if (pt[0] < -20 || pt[0] > MAP_WIDTH + 20 || pt[1] < -20 || pt[1] > MAP_HEIGHT + 20) {
+      if (pt[0] < -16 || pt[0] > size.w + 16 || pt[1] < -16 || pt[1] > size.h + 16) {
         continue;
       }
-      pins.push({ country: c, x: pt[0], y: pt[1] });
+      raw.push({ country: c, x: pt[0], y: pt[1] });
     }
-    return pins;
-  }, [activeCountries, highlightCode, wrongCode, mode, projection, region]);
-
-  const screenToSvgDelta = (dx: number, dy: number): { dx: number; dy: number } => {
-    const el = svgRef.current;
-    if (!el) return { dx, dy };
-    const rect = el.getBoundingClientRect();
-    if (rect.width <= 0 || rect.height <= 0) return { dx, dy };
-    const uniform = Math.max(MAP_WIDTH / rect.width, MAP_HEIGHT / rect.height);
-    return { dx: dx * uniform, dy: dy * uniform };
-  };
+    // Keep closely clustered pins cleanly separated in screen space (zero ugly "oo" overlap)
+    const separationDist = Math.max(4, 10 / transform.k);
+    return separateOverlappingPins(raw, separationDist);
+  }, [
+    activeCountries,
+    highlightCode,
+    wrongCode,
+    mode,
+    projection,
+    region,
+    showWorldIdlePins,
+    size.w,
+    size.h,
+    transform.k,
+  ]);
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!interactive) return;
+    setAnimateTransform(false);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     const pts = [...pointersRef.current.values()];
@@ -195,15 +249,17 @@ export function MapView({
           // Ignore synthetic events
         }
       }
-      // Allow 1-finger panning whenever zoomed in
       if (g.startTransform.k <= 1.01) return;
-      const { dx, dy } = screenToSvgDelta(rawDx, rawDy);
       setTransform(
-        clampTransform({
-          x: g.startTransform.x + dx,
-          y: g.startTransform.y + dy,
-          k: g.startTransform.k,
-        }),
+        clampTransform(
+          {
+            x: g.startTransform.x + rawDx,
+            y: g.startTransform.y + rawDy,
+            k: g.startTransform.k,
+          },
+          size.w,
+          size.h,
+        ),
       );
     } else if (pts.length >= 2) {
       const p0 = pts[0]!;
@@ -212,18 +268,20 @@ export function MapView({
       const center = { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 };
       const ratio = g.startDist > 10 ? dist / g.startDist : 1;
       const nextK = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, g.startTransform.k * ratio));
-      const { dx, dy } = screenToSvgDelta(
-        center.x - g.startCenter.x,
-        center.y - g.startCenter.y,
-      );
+      const dx = center.x - g.startCenter.x;
+      const dy = center.y - g.startCenter.y;
       g.hadMultiTouch = true;
       suppressTapRef.current = true;
       setTransform(
-        clampTransform({
-          x: g.startTransform.x * (nextK / g.startTransform.k) + dx,
-          y: g.startTransform.y * (nextK / g.startTransform.k) + dy,
-          k: nextK,
-        }),
+        clampTransform(
+          {
+            x: g.startTransform.x * (nextK / g.startTransform.k) + dx,
+            y: g.startTransform.y * (nextK / g.startTransform.k) + dy,
+            k: nextK,
+          },
+          size.w,
+          size.h,
+        ),
       );
     }
   };
@@ -257,13 +315,18 @@ export function MapView({
 
   const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
     if (!interactive) return;
+    setAnimateTransform(false);
     const factor = e.deltaY < 0 ? 1.25 : 0.8;
     setTransform((prev) =>
-      clampTransform({
-        x: prev.x * (factor > 1 ? 1.1 : 0.9),
-        y: prev.y * (factor > 1 ? 1.1 : 0.9),
-        k: prev.k * factor,
-      }),
+      clampTransform(
+        {
+          x: prev.x * (factor > 1 ? 1.1 : 0.9),
+          y: prev.y * (factor > 1 ? 1.1 : 0.9),
+          k: prev.k * factor,
+        },
+        size.w,
+        size.h,
+      ),
     );
   };
 
@@ -274,15 +337,25 @@ export function MapView({
   };
 
   const zoomBy = (factor: number) => {
+    setAnimateTransform(true);
     setTransform((prev) => {
       const nextK = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, prev.k * factor));
       const scaleRatio = nextK / prev.k;
-      return clampTransform({
-        x: prev.x * scaleRatio,
-        y: prev.y * scaleRatio,
-        k: nextK,
-      });
+      return clampTransform(
+        {
+          x: prev.x * scaleRatio,
+          y: prev.y * scaleRatio,
+          k: nextK,
+        },
+        size.w,
+        size.h,
+      );
     });
+  };
+
+  const resetZoom = () => {
+    setAnimateTransform(true);
+    setTransform({ x: 0, y: 0, k: 1 });
   };
 
   const highlightColor =
@@ -292,13 +365,11 @@ export function MapView({
         ? 'var(--error)'
         : 'var(--accent)';
 
-  // Scale microstate radius by 1 / sqrt(zoom) so markers stay restrained and never bloat over neighbors
   const pinScale = 1 / Math.sqrt(transform.k);
-  const cx = MAP_WIDTH / 2;
-  const cy = MAP_HEIGHT / 2;
+  const cx = size.w / 2;
+  const cy = size.h / 2;
   const groupTransform = `translate(${cx + transform.x}, ${cy + transform.y}) scale(${transform.k}) translate(${-cx}, ${-cy})`;
 
-  // Render non-playable dimmed land first, playable countries above, and highlighted/wrong on top
   const sortedFeatures = useMemo(() => {
     const dim: typeof renderedFeatures = [];
     const playable: typeof renderedFeatures = [];
@@ -317,17 +388,23 @@ export function MapView({
     return { dim, playable, active };
   }, [renderedFeatures, playableSet, highlightCode, wrongCode]);
 
-  const showMicrostateLegend = mode === 'locate' && microstatePins.length > 0;
+  const showWorldZoomHint =
+    mode === 'locate' &&
+    region === 'World' &&
+    transform.k < WORLD_PIN_REVEAL_ZOOM &&
+    targetIsMicrostate &&
+    !highlightCode;
 
   return (
     <div
+      ref={containerRef}
       className={`relative overflow-hidden rounded-2xl bg-[var(--map-ocean)] ${className}`}
       style={{ border: '1px solid var(--border-card)' }}
     >
       <svg
         ref={svgRef}
-        viewBox={`0 0 ${MAP_WIDTH} ${MAP_HEIGHT}`}
-        className="h-full w-full select-none"
+        viewBox={`0 0 ${size.w} ${size.h}`}
+        className="block h-full w-full select-none"
         style={{ touchAction: interactive ? 'none' : 'manipulation' }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -337,7 +414,27 @@ export function MapView({
         role="img"
         aria-label={`${region} vector map`}
       >
-        <g transform={groupTransform} data-map-transform={groupTransform}>
+        <g
+          transform={groupTransform}
+          data-map-transform={groupTransform}
+          style={{
+            transition: animateTransform
+              ? 'transform 180ms cubic-bezier(0.22, 1, 0.36, 1)'
+              : 'none',
+          }}
+        >
+          {/* Subtle cartographic graticule for quiet-luxury atlas depth */}
+          {graticulePath && (
+            <path
+              d={graticulePath}
+              fill="none"
+              stroke="var(--map-graticule)"
+              strokeWidth={0.6}
+              vectorEffect="non-scaling-stroke"
+              style={{ pointerEvents: 'none' }}
+            />
+          )}
+
           {/* Layer 1: Out-of-region / non-playable land (clearly dimmed, non-interactive) */}
           {sortedFeatures.dim.map((f) => (
             <path
@@ -352,7 +449,7 @@ export function MapView({
             />
           ))}
 
-          {/* Layer 2: Playable countries with crisp non-scaling internal borders */}
+          {/* Layer 2: Playable countries with crisp non-scaling internal borders (0.85 keeps narrow islands like Japan/Philippines bright) */}
           {sortedFeatures.playable.map((f) => {
             const canTap = mode === 'locate' && f.code !== null;
             return (
@@ -361,11 +458,11 @@ export function MapView({
                 d={f.d}
                 fill="var(--map-land-playable)"
                 stroke="var(--map-border-playable)"
-                strokeWidth={1.1}
+                strokeWidth={0.85}
                 vectorEffect="non-scaling-stroke"
                 strokeLinejoin="round"
                 onClick={canTap ? () => handleTap(f.code) : undefined}
-                className={canTap ? 'cursor-pointer transition-colors duration-150' : undefined}
+                className={canTap ? 'map-country-playable cursor-pointer' : undefined}
                 data-country-code={f.code ?? undefined}
               />
             );
@@ -375,7 +472,11 @@ export function MapView({
           {sortedFeatures.active.map((f) => {
             const isHighlighted = f.code !== null && f.code === highlightCode;
             const isWrong = f.code !== null && f.code === wrongCode;
-            const fill = isHighlighted ? highlightColor : isWrong ? 'var(--error)' : 'var(--map-land-playable)';
+            const fill = isHighlighted
+              ? highlightColor
+              : isWrong
+                ? 'var(--error)'
+                : 'var(--map-land-playable)';
             const canTap = mode === 'locate' && f.code !== null && playableSet.has(f.code);
             return (
               <path
@@ -393,15 +494,14 @@ export function MapView({
             );
           })}
 
-          {/* Layer 4: Sleek, low-profile microstate markers */}
+          {/* Layer 4: Understated cartographic microstate points (zero bright bullseyes, zero overlaps) */}
           {microstatePins.map(({ country, x, y }) => {
             const isHighlighted = country.code === highlightCode;
             const isWrong = country.code === wrongCode;
             const isLocateTarget = mode === 'locate';
             const activeColor = isHighlighted ? highlightColor : 'var(--error)';
-            const baseR = (isHighlighted || isWrong ? 5.2 : 3.6) * pinScale;
-            // Compact proportional touch target: never steals center taps from Italy/France/Germany
-            const hitR = Math.max(6.5, 9.5 * pinScale);
+            const baseR = (isHighlighted || isWrong ? 4.4 : 2.35) * pinScale;
+            const hitR = Math.max(5.5, 8 * pinScale);
 
             return (
               <g
@@ -414,30 +514,35 @@ export function MapView({
                 {/* Expanding attention ring ONLY when highlighted */}
                 {isHighlighted && (
                   <circle
-                    r={11.5 * pinScale}
+                    r={10 * pinScale}
                     fill="none"
                     stroke={highlightColor}
-                    strokeWidth={1.8}
+                    strokeWidth={1.7}
                     vectorEffect="non-scaling-stroke"
                     className="microstate-pulse"
                   />
                 )}
 
-                {/* Sleek low-profile circular marker */}
+                {/* Understated solid cartographic dot (blends cleanly with land palette) */}
                 <circle
                   r={baseR}
                   fill={isHighlighted || isWrong ? activeColor : 'var(--microstate-fill)'}
-                  stroke={isHighlighted || isWrong ? 'var(--map-highlight-stroke)' : 'var(--microstate-stroke)'}
-                  strokeWidth={isHighlighted || isWrong ? 1.5 : 1}
+                  fillOpacity={isHighlighted || isWrong ? 1 : 0.85}
+                  stroke={
+                    isHighlighted || isWrong
+                      ? 'var(--map-highlight-stroke)'
+                      : 'var(--microstate-stroke)'
+                  }
+                  strokeWidth={isHighlighted || isWrong ? 1.4 : 0.85}
                   vectorEffect="non-scaling-stroke"
                 />
 
-                {/* Crisp label callout when a microstate is revealed after answer in Locate on Map */}
+                {/* Clean floating label when a microstate is revealed after answer in Locate on Map */}
                 {isLocateTarget && isHighlighted && (
-                  <g transform={`translate(0, ${-11 * pinScale})`} style={{ pointerEvents: 'none' }}>
+                  <g transform={`translate(0, ${-9 * pinScale})`} style={{ pointerEvents: 'none' }}>
                     <text
                       textAnchor="middle"
-                      fontSize={10 * pinScale}
+                      fontSize={9.5 * pinScale}
                       fontWeight={600}
                       fill="var(--text)"
                       stroke="var(--map-ocean)"
@@ -449,7 +554,7 @@ export function MapView({
                   </g>
                 )}
 
-                {/* Proportional invisible touch target */}
+                {/* Compact proportional invisible touch target */}
                 {isLocateTarget && <circle r={hitR} fill="transparent" />}
               </g>
             );
@@ -457,20 +562,13 @@ export function MapView({
         </g>
       </svg>
 
-      {/* Subtle microstate legend pill so small pins are self-explanatory */}
-      {showMicrostateLegend && (
+      {/* Contextual microstate hint ONLY in zoomed-out World view when target is a microstate */}
+      {showWorldZoomHint && (
         <div
-          className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-[var(--surface)]/85 px-2.5 py-1 text-[10px] font-medium text-[var(--text-muted)] backdrop-blur-sm"
-          style={{ border: '1px solid var(--border)' }}
+          className="animate-pill-in pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-[var(--surface)]/90 px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] backdrop-blur-md"
+          style={{ border: '1px solid var(--border-strong)' }}
         >
-          <span
-            className="inline-block h-2 w-2 rounded-full"
-            style={{
-              backgroundColor: 'var(--microstate-fill)',
-              border: '1px solid var(--microstate-stroke)',
-            }}
-          />
-          <span>Microstate</span>
+          <span>Microstate · zoom in or tap Region</span>
         </div>
       )}
 
@@ -479,18 +577,18 @@ export function MapView({
         <div className="pointer-events-auto absolute right-2.5 bottom-2.5 flex flex-col gap-1.5">
           <button
             type="button"
-            onClick={() => zoomBy(1.55)}
+            onClick={() => zoomBy(1.6)}
             aria-label="Zoom in"
-            className="btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text)] backdrop-blur-sm"
+            className="btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text)] backdrop-blur-md"
             style={{ border: '1px solid var(--border-strong)' }}
           >
             <Plus className="h-4 w-4" strokeWidth={1.9} />
           </button>
           <button
             type="button"
-            onClick={() => zoomBy(1 / 1.55)}
+            onClick={() => zoomBy(1 / 1.6)}
             aria-label="Zoom out"
-            className="btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text)] backdrop-blur-sm"
+            className="btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text)] backdrop-blur-md"
             style={{ border: '1px solid var(--border-strong)' }}
           >
             <Minus className="h-4 w-4" strokeWidth={1.9} />
@@ -498,9 +596,9 @@ export function MapView({
           {transform.k > 1.05 && (
             <button
               type="button"
-              onClick={() => setTransform({ x: 0, y: 0, k: 1 })}
+              onClick={resetZoom}
               aria-label="Reset zoom"
-              className="btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text-muted)] backdrop-blur-sm"
+              className="animate-pill-in btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text-muted)] backdrop-blur-md"
               style={{ border: '1px solid var(--border-strong)' }}
             >
               <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.9} />

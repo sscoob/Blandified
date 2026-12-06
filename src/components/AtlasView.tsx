@@ -216,11 +216,11 @@ export function AtlasView({
       {/* Country Detail Bottom Sheet */}
       {selected && (
         <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs sm:items-center sm:p-4"
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs sm:items-center sm:p-4"
           onClick={() => setSelected(null)}
         >
           <div
-            className="surface-static flex max-h-[88dvh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-3xl p-5 safe-bottom sm:rounded-3xl"
+            className="surface-static animate-sheet-up flex max-h-[88dvh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-3xl p-5 safe-bottom sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="flex items-start justify-between gap-3">

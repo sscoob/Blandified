@@ -2,6 +2,7 @@ node_modules/
 dist/
 dev-dist/
 public/flags/
+.smoke-artifacts/
 .DS_Store
 *.local
 *.log

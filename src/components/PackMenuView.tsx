@@ -169,7 +169,7 @@ export function PackMenuView({
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500 ease-out"
               style={{ width: `${stats.percent}%` }}
             />
           </div>
@@ -356,7 +356,7 @@ export function PackMenuView({
               </div>
             ) : (
               <section className="flex flex-col gap-2">
-                {PACK_MODES.map((m) => {
+                {PACK_MODES.map((m, idx) => {
                   const record = modesMap[modeKey(packId, m.id)];
                   const revRecord =
                     m.id === 'capitals'
@@ -377,7 +377,8 @@ export function PackMenuView({
                       key={m.id}
                       type="button"
                       onClick={() => onStartMode(packId, m.id)}
-                      className="surface-card flex items-center justify-between rounded-2xl px-3.5 py-3 text-left"
+                      className="surface-card stagger-item flex items-center justify-between rounded-2xl px-3.5 py-3 text-left"
+                      style={{ ['--stagger-i' as string]: idx }}
                     >
                       <div className="flex min-w-0 items-center gap-3">
                         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text)]">
@@ -430,11 +431,11 @@ export function PackMenuView({
       {/* Confirmation Modal */}
       {confirmReset && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-5 backdrop-blur-xs"
+          className="animate-backdrop-in fixed inset-0 z-50 flex items-center justify-center bg-black/70 px-5 backdrop-blur-xs"
           onClick={() => setConfirmReset(false)}
         >
           <div
-            className="surface-static w-full max-w-sm rounded-2xl p-5"
+            className="surface-static animate-modal-pop w-full max-w-sm rounded-2xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
             <h3 className="text-base font-semibold">Reset {headerTitle} progress?</h3>

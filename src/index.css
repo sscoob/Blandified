@@ -10,7 +10,7 @@
   --border-card: rgba(255, 255, 255, 0.09);
   --border-strong: rgba(255, 255, 255, 0.14);
   --flag-border: rgba(255, 255, 255, 0.12);
-  --sheen: rgba(255, 255, 255, 0.045);
+  --sheen: rgba(255, 255, 255, 0.05);
   --text: #fafafa;
   --text-muted: #a1a1aa;
   --text-dim: #71717a;
@@ -27,16 +27,19 @@
   --star-soft: rgba(245, 158, 11, 0.16);
   /* Crisp high-contrast dark cartography */
   --map-ocean: #0a0f1a;
-  --map-land-dim: #131824;
-  --map-land-dim-stroke: #1e2636;
-  --map-land-playable: #2a3346;
-  --map-border-playable: #0a0f1a;
+  --map-graticule: rgba(148, 163, 184, 0.065);
+  --map-land-dim: #141a26;
+  --map-land-dim-stroke: #1e2738;
+  --map-land-playable: #334155;
+  --map-land-playable-hover: #42526b;
+  --map-border-playable: #111827;
   --map-highlight-stroke: #f8fafc;
-  --microstate-fill: #3b465e;
-  --microstate-stroke: #94a3b8;
-  --weak-banner-bg: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(19, 19, 23, 0.94) 72%);
+  /* Understated cartographic microstate nodes (no bright neon bullseyes) */
+  --microstate-fill: #64748b;
+  --microstate-stroke: #0f172a;
+  --weak-banner-bg: linear-gradient(135deg, rgba(99, 102, 241, 0.16) 0%, rgba(19, 19, 23, 0.94) 72%);
   --weak-banner-border: rgba(99, 102, 241, 0.34);
-  --weak-banner-shadow: inset 0 1px 0 0 rgba(129, 140, 248, 0.16), 0 8px 24px -12px rgba(99, 102, 241, 0.35);
+  --weak-banner-shadow: inset 0 1px 0 0 rgba(129, 140, 248, 0.18), 0 10px 26px -14px rgba(99, 102, 241, 0.4);
   color-scheme: dark;
 }
 
@@ -50,7 +53,7 @@ html.light {
   --border-card: rgba(9, 9, 11, 0.1);
   --border-strong: rgba(9, 9, 11, 0.16);
   --flag-border: rgba(9, 9, 11, 0.14);
-  --sheen: rgba(255, 255, 255, 0.7);
+  --sheen: rgba(255, 255, 255, 0.72);
   --text: #09090b;
   --text-muted: #52525b;
   --text-dim: #71717a;
@@ -67,16 +70,18 @@ html.light {
   --star-soft: rgba(217, 119, 6, 0.14);
   /* Crisp high-contrast light cartography */
   --map-ocean: #dce7f3;
+  --map-graticule: rgba(15, 23, 42, 0.06);
   --map-land-dim: #cbd5e1;
   --map-land-dim-stroke: #b8c4d4;
   --map-land-playable: #ffffff;
+  --map-land-playable-hover: #f1f5f9;
   --map-border-playable: #64748b;
   --map-highlight-stroke: #0f172a;
-  --microstate-fill: #e2e8f0;
-  --microstate-stroke: #475569;
+  --microstate-fill: #64748b;
+  --microstate-stroke: #ffffff;
   --weak-banner-bg: linear-gradient(135deg, rgba(79, 70, 229, 0.12) 0%, rgba(255, 255, 255, 0.96) 76%);
   --weak-banner-border: rgba(79, 70, 229, 0.28);
-  --weak-banner-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), 0 8px 20px -12px rgba(79, 70, 229, 0.24);
+  --weak-banner-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.85), 0 8px 20px -12px rgba(79, 70, 229, 0.24);
   color-scheme: light;
 }
 
@@ -166,19 +171,25 @@ a,
   background-color: var(--surface);
   border: 1px solid var(--border-card);
   box-shadow: inset 0 1px 0 0 var(--sheen);
-  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1),
-    background-color 140ms ease,
-    border-color 140ms ease;
+  transition: transform 150ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    background-color 150ms ease,
+    border-color 150ms ease,
+    box-shadow 150ms ease;
+}
+
+.surface-card:hover {
+  border-color: var(--border-strong);
 }
 
 .surface-card:active {
-  transform: scale(0.98);
+  transform: scale(0.975);
   background-color: var(--surface-active);
 }
 
 .surface-static {
   background-color: var(--surface);
   border: 1px solid var(--border-card);
+  box-shadow: inset 0 1px 0 0 var(--sheen);
 }
 
 .answer-card-sheen {
@@ -201,15 +212,186 @@ html.light .flag-stage-vignette {
   );
 }
 
+.map-country-playable {
+  transition: fill 130ms ease;
+}
+
+@media (hover: hover) {
+  .map-country-playable:hover {
+    fill: var(--map-land-playable-hover);
+  }
+}
+
 .btn-press {
-  transition: transform 120ms cubic-bezier(0.2, 0.8, 0.2, 1),
+  transition: transform 130ms cubic-bezier(0.2, 0.8, 0.2, 1),
     background-color 140ms ease,
     border-color 140ms ease,
     opacity 140ms ease;
 }
 
 .btn-press:active:not(:disabled) {
-  transform: scale(0.98);
+  transform: scale(0.975);
+}
+
+/* =========================================================================
+   Elevated Native-iOS Motion System (GPU-composited transform + opacity)
+   ========================================================================= */
+
+@keyframes viewEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.view-enter {
+  animation: viewEnter 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes staggerIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.988);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.stagger-item {
+  animation: staggerIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-delay: calc(var(--stagger-i, 0) * 24ms);
+}
+
+@keyframes questionEnter {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0) scale(0.975);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.question-enter {
+  animation: questionEnter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes streakPop {
+  0% {
+    transform: scale(0.8);
+    opacity: 0.7;
+  }
+  50% {
+    transform: scale(1.14);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-streak-pop {
+  animation: streakPop 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes badgePop {
+  0% {
+    transform: scale(0.55);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1);
+    opacity: 1;
+  }
+}
+
+.animate-badge-pop {
+  animation: badgePop 180ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+}
+
+@keyframes pillIn {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 5px, 0) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-pill-in {
+  animation: pillIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes backdropIn {
+  0% {
+    opacity: 0;
+  }
+  100% {
+    opacity: 1;
+  }
+}
+
+.animate-backdrop-in {
+  animation: backdropIn 180ms ease-out both;
+}
+
+@keyframes sheetUp {
+  0% {
+    opacity: 0;
+    transform: translate3d(0, 26px, 0) scale(0.985);
+  }
+  100% {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.animate-sheet-up {
+  animation: sheetUp 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes modalPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-modal-pop {
+  animation: modalPop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes starPop {
+  0% {
+    opacity: 0;
+    transform: scale(0.55) rotate(-14deg);
+  }
+  65% {
+    opacity: 1;
+    transform: scale(1.12) rotate(4deg);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1) rotate(0deg);
+  }
+}
+
+.animate-star-pop {
+  animation: starPop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
 }
 
 /* iOS-safe hardware-accelerated 3D flashcard flip */
@@ -340,14 +522,25 @@ html.light .flag-stage-vignette {
   animation: pulseRing 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
+/* Gentle reduced-motion mode: stays smooth and visible, never dead or clipped */
 @media (prefers-reduced-motion: reduce) {
   .microstate-pulse {
     animation: pulseRing 3.6s ease-in-out infinite;
   }
-  .animate-wrong-shake {
-    animation: none;
+  .view-enter,
+  .stagger-item,
+  .question-enter,
+  .animate-pill-in,
+  .animate-sheet-up,
+  .animate-modal-pop,
+  .animate-star-pop {
+    animation: backdropIn 140ms ease-out both;
+    animation-delay: 0ms;
   }
-  .animate-heart-loss {
+  .animate-wrong-shake,
+  .animate-heart-loss,
+  .animate-streak-pop,
+  .animate-badge-pop {
     animation: none;
   }
   .flashcard-inner {

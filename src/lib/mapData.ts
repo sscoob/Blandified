@@ -1,5 +1,5 @@
-import { geoMercator, geoNaturalEarth1, geoPath, type GeoProjection } from 'd3-geo';
-import type { Feature, FeatureCollection, Geometry, MultiPoint } from 'geojson';
+import { geoGraticule10, geoMercator, geoNaturalEarth1, geoPath, type GeoProjection } from 'd3-geo';
+import type { Feature, FeatureCollection, Geometry, MultiLineString, MultiPoint } from 'geojson';
 import { feature } from 'topojson-client';
 import type { GeometryCollection, Topology } from 'topojson-specification';
 import worldAtlasRaw from 'world-atlas/countries-50m.json';
@@ -56,7 +56,6 @@ export function getAtlasFeatures(): readonly AtlasFeature[] {
   fc.features.forEach((f, idx) => {
     const idStr = f.id != null ? String(f.id).padStart(3, '0') : null;
     const atlasName = f.properties?.name ?? '';
-    // Skip Antarctica so world & southern maps stay crisp and well-proportioned
     if (idStr === '010' || atlasName === 'Antarctica') return;
 
     let matchedCode: string | null = null;
@@ -81,6 +80,15 @@ export function getAtlasFeatures(): readonly AtlasFeature[] {
   return cachedFeatures;
 }
 
+let cachedGraticule: MultiLineString | null = null;
+
+export function getWorldGraticule(): MultiLineString {
+  if (!cachedGraticule) {
+    cachedGraticule = geoGraticule10();
+  }
+  return cachedGraticule;
+}
+
 export const MAP_WIDTH = 800;
 export const MAP_HEIGHT = 520;
 
@@ -92,83 +100,87 @@ interface RegionFitSpec {
 }
 
 /**
- * Tight `fitExtent` anchor bounds computed strictly against each region's playable
- * mainland footprint — excludes overseas territories (e.g. French Guiana, Svalbard,
- * eastern Siberia in Europe) so every region fills the iPhone screen cleanly.
+ * Full, zero-clipping regional anchor bounds fitted dynamically to whatever
+ * portrait or landscape container dimensions MapView measures via ResizeObserver.
  */
 const REGION_FIT_SPECS: Record<MapRegion, RegionFitSpec> = {
   World: {
     type: 'natural',
-    padding: [10, 14],
+    padding: [3, 6],
     boundsPoints: [
-      [-175, -55],
-      [178, 72],
-      [0, -55],
-      [0, 72],
+      [-172, 0],
+      [179, 0],
+      [-172, -56],
+      [179, -56],
+      [-172, 73],
+      [179, 73],
+      [0, -56],
+      [0, 73],
     ],
   },
   Europe: {
     type: 'mercator',
-    padding: [18, 16],
+    padding: [6, 10],
     boundsPoints: [
-      [-24.5, 66.6], // Iceland
-      [-9.6, 36.0],  // Iberia
-      [14.5, 35.6],  // Malta
-      [43.5, 41.0],  // Eastern Black Sea / European Russia
-      [41.0, 70.5],  // Northern Scandinavia
+      [-24.2, 66.4], // Iceland
+      [-9.6, 36.0],  // Portugal / Iberia
+      [14.5, 35.4],  // Malta
+      [41.5, 41.0],  // Eastern Black Sea / European Russia
+      [31.0, 71.1],  // Northern mainland Norway / Finland
     ],
   },
   Asia: {
     type: 'mercator',
-    padding: [16, 16],
+    padding: [12, 14],
     boundsPoints: [
       [25.5, 42.0],  // Western Turkiye
-      [34.5, 12.5],  // Yemen / Red Sea
-      [146.0, 46.0], // Japan
-      [141.0, -10.5], // Indonesia / Timor-Leste
-      [75.0, 55.5],  // Northern Kazakhstan
+      [34.5, 12.2],  // Yemen / Red Sea
+      [146.5, 46.0], // Hokkaido / Eastern Japan
+      [141.5, -11.0], // Eastern Indonesia / Timor-Leste
+      [75.0, 55.8],  // Northern Kazakhstan
     ],
   },
   'North America': {
     type: 'mercator',
-    padding: [16, 16],
+    padding: [12, 14],
     boundsPoints: [
-      [-141.0, 69.5], // Alaska / Yukon
-      [-52.5, 47.0],  // Newfoundland
-      [-118.0, 22.0], // Baja / West Mexico
-      [-59.0, 7.2],   // Panama / Lesser Antilles
+      [-168.0, 66.0], // Western Alaska
+      [-141.0, 70.5], // Northern Yukon/Alaska
+      [-52.0, 47.0],  // Newfoundland
+      [-118.0, 22.0], // Baja
+      [-58.5, 7.0],   // Panama / Barbados
     ],
   },
   'South America': {
     type: 'mercator',
-    padding: [22, 16],
+    padding: [14, 14],
     boundsPoints: [
-      [-81.5, 12.6],  // Colombia / Venezuela
-      [-34.7, -5.8],  // Eastern Brazil
-      [-74.0, -55.5], // Southern Chile
+      [-81.8, 12.8],  // Colombia / Venezuela
+      [-34.5, -6.0],  // Eastern Brazil
+      [-74.5, -56.0], // Tierra del Fuego
       [-53.0, -35.0], // Uruguay
     ],
   },
   Africa: {
     type: 'mercator',
-    padding: [18, 16],
+    padding: [12, 14],
     boundsPoints: [
-      [-25.5, 17.2], // Cabo Verde
-      [58.0, -20.5], // Mauritius / Seychelles
-      [10.0, 37.5],  // Tunisia
-      [20.0, -35.0], // South Africa
+      [-25.8, 17.4], // Cabo Verde
+      [58.5, -20.8], // Mauritius / Seychelles
+      [10.0, 37.6],  // Tunisia
+      [20.0, -35.2], // South Africa
     ],
   },
   Oceania: {
     type: 'mercator',
     rotate: [-165, 0],
-    padding: [18, 18],
+    padding: [14, 14],
     boundsPoints: [
-      [112.5, -10.0], // Western Australia
-      [179.9, 15.0],  // Marshall / Northern Pacific
-      [-148.0, -18.0], // French Polynesia / Cook / Samoa
-      [174.0, -47.5], // Southern New Zealand
-      [134.0, 8.5],   // Palau
+      [112.0, -10.0], // Western Australia
+      [179.9, 15.5],  // Northern Pacific
+      [-147.0, -18.5], // French Polynesia / Cook / Samoa
+      [174.0, -47.8], // Southern New Zealand
+      [133.5, 8.8],   // Palau
     ],
   },
 };
@@ -178,14 +190,14 @@ export function createRegionProjection(
   width = MAP_WIDTH,
   height = MAP_HEIGHT,
 ): GeoProjection {
+  const safeW = Math.max(120, width);
+  const safeH = Math.max(120, height);
   const spec = REGION_FIT_SPECS[region];
   const proj = spec.type === 'natural' ? geoNaturalEarth1() : geoMercator();
   if (spec.rotate) proj.rotate(spec.rotate);
 
-  const scaleX = width / MAP_WIDTH;
-  const scaleY = height / MAP_HEIGHT;
-  const padX = spec.padding[0] * scaleX;
-  const padY = spec.padding[1] * scaleY;
+  const padX = Math.min(spec.padding[0], safeW * 0.06);
+  const padY = Math.min(spec.padding[1], safeH * 0.06);
 
   const anchor: MultiPoint = {
     type: 'MultiPoint',
@@ -195,11 +207,52 @@ export function createRegionProjection(
   proj.fitExtent(
     [
       [padX, padY],
-      [Math.max(padX + 1, width - padX), Math.max(padY + 1, height - padY)],
+      [Math.max(padX + 1, safeW - padX), Math.max(padY + 1, safeH - padY)],
     ],
     anchor,
   );
   return proj;
+}
+
+export interface PinPoint {
+  country: Country;
+  x: number;
+  y: number;
+}
+
+/**
+ * Deterministic screen-space micro-separation so closely clustered microstates
+ * (e.g. Hong Kong/Macau, Jersey/Guernsey, Vatican/San Marino) never merge into
+ * an unreadable overlapping blob.
+ */
+export function separateOverlappingPins(pins: PinPoint[], minDist: number): PinPoint[] {
+  if (pins.length <= 1 || minDist <= 0) return pins;
+  const pts = pins.map((p) => ({ ...p }));
+  for (let iter = 0; iter < 5; iter++) {
+    let moved = false;
+    for (let i = 0; i < pts.length; i++) {
+      for (let j = i + 1; j < pts.length; j++) {
+        const a = pts[i]!;
+        const b = pts[j]!;
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const dist = Math.hypot(dx, dy);
+        if (dist < minDist) {
+          const push = (minDist - dist) / 2 + 0.25;
+          const angle = dist > 0.001 ? Math.atan2(dy, dx) : (i * 1.1 + 0.4);
+          const ox = Math.cos(angle) * push;
+          const oy = Math.sin(angle) * push;
+          a.x -= ox;
+          a.y -= oy;
+          b.x += ox;
+          b.y += oy;
+          moved = true;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+  return pts;
 }
 
 const silhouetteCache = new Map<Continent, string[]>();
@@ -215,7 +268,27 @@ export function getContinentSilhouettePaths(continent: Continent): readonly stri
   const continentCodes = new Set(
     ALL_COUNTRIES.filter((c) => c.continent === continent && !c.isTerritory).map((c) => c.code),
   );
-  const proj = createRegionProjection(continent, 120, 78);
+  // Use tight mainland bounds for Oceania silhouette so Australia/NZ/PNG fill the Home card boldly
+  const proj =
+    continent === 'Oceania'
+      ? geoMercator()
+          .rotate([-155, 0])
+          .fitExtent(
+            [
+              [6, 6],
+              [114, 72],
+            ],
+            {
+              type: 'MultiPoint',
+              coordinates: [
+                [112.5, -10.0],
+                [154.0, -5.0],
+                [179.0, -47.5],
+                [114.0, -35.0],
+              ],
+            },
+          )
+      : createRegionProjection(continent, 120, 78);
   const pathGen = geoPath(proj);
 
   const paths: string[] = [];

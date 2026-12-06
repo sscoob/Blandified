@@ -7,7 +7,13 @@ import {
   isTapGesture,
   shouldSuppressMapTap,
 } from '../src/lib/gestures';
-import { createRegionProjection, getAtlasFeatures, MAP_HEIGHT, MAP_WIDTH } from '../src/lib/mapData';
+import {
+  createRegionProjection,
+  getAtlasFeatures,
+  MAP_HEIGHT,
+  MAP_WIDTH,
+  separateOverlappingPins,
+} from '../src/lib/mapData';
 import {
   evaluateStarEarned,
   getStarRequirementHint,
@@ -264,5 +270,47 @@ describe('World-atlas geometry & tight regional projection integrity', () => {
       expect(pt![1]).toBeGreaterThanOrEqual(-20);
       expect(pt![1]).toBeLessThanOrEqual(MAP_HEIGHT + 20);
     }
+  });
+
+  it('keeps portrait 358x540 regional projections unclipped for key edge landmarks', () => {
+    const W = 358;
+    const H = 540;
+    const checks: Array<{ region: Parameters<typeof createRegionProjection>[0]; label: string; coord: [number, number] }> = [
+      { region: 'Europe', label: 'Iceland', coord: [-19.02, 64.96] },
+      { region: 'Europe', label: 'Portugal', coord: [-8.22, 39.40] },
+      { region: 'Europe', label: 'Malta', coord: [14.38, 35.94] },
+      { region: 'Asia', label: 'Japan', coord: [138.25, 36.20] },
+      { region: 'Asia', label: 'Saudi Arabia', coord: [45.08, 23.89] },
+      { region: 'Asia', label: 'Singapore', coord: [103.82, 1.35] },
+      { region: 'World', label: 'Australia', coord: [133.78, -25.27] },
+      { region: 'World', label: 'New Zealand', coord: [174.89, -40.90] },
+      { region: 'World', label: 'Alaska/USA', coord: [-150.0, 64.0] },
+    ];
+    for (const item of checks) {
+      const proj = createRegionProjection(item.region, W, H);
+      const pt = proj(item.coord);
+      expect(pt, `${item.region} ${item.label}`).not.toBeNull();
+      expect(pt![0], `${item.region} ${item.label} X`).toBeGreaterThanOrEqual(0);
+      expect(pt![0], `${item.region} ${item.label} X`).toBeLessThanOrEqual(W);
+      expect(pt![1], `${item.region} ${item.label} Y`).toBeGreaterThanOrEqual(0);
+      expect(pt![1], `${item.region} ${item.label} Y`).toBeLessThanOrEqual(H);
+    }
+  });
+
+  it('separates overlapping clustered microstate pins (e.g. Hong Kong and Macau)', () => {
+    const hk = ALL_COUNTRIES.find((c) => c.code === 'hk')!;
+    const mo = ALL_COUNTRIES.find((c) => c.code === 'mo')!;
+    const separated = separateOverlappingPins(
+      [
+        { country: hk, x: 200, y: 200 },
+        { country: mo, x: 201, y: 200.5 },
+      ],
+      10,
+    );
+    const dist = Math.hypot(
+      separated[1]!.x - separated[0]!.x,
+      separated[1]!.y - separated[0]!.y,
+    );
+    expect(dist).toBeGreaterThanOrEqual(9.5);
   });
 });

@@ -1,6 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { geoPath } from 'd3-geo';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
+import { shouldSuppressMapTap } from '../lib/gestures';
 import {
   createRegionProjection,
   getAtlasFeatures,
@@ -34,8 +35,8 @@ const MAX_ZOOM = 7;
 
 function clampTransform(t: Transform): Transform {
   const k = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, t.k));
-  const maxOffsetX = (MAP_WIDTH * (k - 1)) / 2 + 120 * (k - 1);
-  const maxOffsetY = (MAP_HEIGHT * (k - 1)) / 2 + 90 * (k - 1);
+  const maxOffsetX = (MAP_WIDTH * (k - 1)) / 2 + 80 * (k - 1);
+  const maxOffsetY = (MAP_HEIGHT * (k - 1)) / 2 + 60 * (k - 1);
   const x = Math.min(maxOffsetX, Math.max(-maxOffsetX, t.x));
   const y = Math.min(maxOffsetY, Math.max(-maxOffsetY, t.y));
   return { x, y, k };
@@ -56,22 +57,24 @@ export function MapView({
   const svgRef = useRef<SVGSVGElement | null>(null);
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 });
 
-  // Track active pointers for smooth pinch-to-zoom and pan with tap deadzone
+  // Track active pointers for smooth pinch-to-zoom and pan with strict tap-vs-pan suppression
   const pointersRef = useRef<Map<number, { x: number; y: number }>>(new Map());
   const gestureRef = useRef<{
     startDist: number;
     startCenter: { x: number; y: number };
     startTransform: Transform;
-    moved: boolean;
+    maxTravel: number;
+    hadMultiTouch: boolean;
+    captured: boolean;
   } | null>(null);
-  const dragSuppressUntilRef = useRef(0);
+  const suppressTapRef = useRef(false);
 
-  // Reset pan/zoom and gesture state before the next map paints.
+  // Reset pan/zoom and gesture state synchronously before next question paints
   useLayoutEffect(() => {
     setTransform({ x: 0, y: 0, k: 1 });
     pointersRef.current.clear();
     gestureRef.current = null;
-    dragSuppressUntilRef.current = 0;
+    suppressTapRef.current = false;
   }, [region, resetKey]);
 
   const projection = useMemo(() => createRegionProjection(region, MAP_WIDTH, MAP_HEIGHT), [region]);
@@ -88,23 +91,34 @@ export function MapView({
     return out;
   }, [projection]);
 
-  const activeSet = useMemo(() => new Set(activeCountries.map((c) => c.code)), [activeCountries]);
+  // Playable countries strictly scoped to the active region when viewing a continent
+  const playableSet = useMemo(() => {
+    const set = new Set<string>();
+    for (const c of activeCountries) {
+      if (region === 'World' || c.continent === region) {
+        set.add(c.code);
+      }
+    }
+    return set;
+  }, [activeCountries, region]);
 
-  // Compute projected microstate markers
+  // Microstate markers:
+  // - Map Identify & Preview: ONLY render a marker when the target itself IS a microstate (zero clutter!)
+  // - Locate on Map: render sleek low-profile markers strictly for playable microstates in the region
   const microstatePins = useMemo(() => {
     const pins: Array<{ country: Country; x: number; y: number }> = [];
     for (const c of activeCountries) {
-      const shouldShow =
-        mode === 'locate'
-          ? c.isMicrostate && (region === 'World' || c.continent === region)
-          : c.code === highlightCode || c.code === wrongCode;
+      if (!c.isMicrostate) continue;
+      const inRegion = region === 'World' || c.continent === region;
+      if (!inRegion) continue;
 
+      const shouldShow =
+        mode === 'locate' ? true : c.code === highlightCode || c.code === wrongCode;
       if (!shouldShow) continue;
-      if (mode !== 'locate' && !c.isMicrostate) continue;
 
       const pt = projection([c.lng, c.lat]);
       if (!pt || !Number.isFinite(pt[0]) || !Number.isFinite(pt[1])) continue;
-      if (pt[0] < -40 || pt[0] > MAP_WIDTH + 40 || pt[1] < -40 || pt[1] > MAP_HEIGHT + 40) {
+      if (pt[0] < -20 || pt[0] > MAP_WIDTH + 20 || pt[1] < -20 || pt[1] > MAP_HEIGHT + 20) {
         continue;
       }
       pins.push({ country: c, x: pt[0], y: pt[1] });
@@ -112,35 +126,30 @@ export function MapView({
     return pins;
   }, [activeCountries, highlightCode, wrongCode, mode, projection, region]);
 
-  // Also show a subtle marker on tiny highlighted non-microstates? No, only microstates need pins;
-  // microstates list already includes all tiny islands/enclaves.
-
   const screenToSvgDelta = (dx: number, dy: number): { dx: number; dy: number } => {
     const el = svgRef.current;
     if (!el) return { dx, dy };
     const rect = el.getBoundingClientRect();
     if (rect.width <= 0 || rect.height <= 0) return { dx, dy };
-    const scaleX = MAP_WIDTH / rect.width;
-    const scaleY = MAP_HEIGHT / rect.height;
-    const uniform = Math.max(scaleX, scaleY);
+    const uniform = Math.max(MAP_WIDTH / rect.width, MAP_HEIGHT / rect.height);
     return { dx: dx * uniform, dy: dy * uniform };
   };
 
   const handlePointerDown = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!interactive) return;
-    // Keep taps targeted at the country path or pin, even under pointer capture.
-    if (e.target instanceof Element) e.target.setPointerCapture(e.pointerId);
     pointersRef.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
 
     const pts = [...pointersRef.current.values()];
     if (pts.length === 1) {
-      dragSuppressUntilRef.current = 0;
+      suppressTapRef.current = false;
       const p0 = pts[0]!;
       gestureRef.current = {
         startDist: 0,
         startCenter: { x: p0.x, y: p0.y },
         startTransform: transform,
-        moved: false,
+        maxTravel: 0,
+        hadMultiTouch: false,
+        captured: false,
       };
     } else if (pts.length === 2) {
       const p0 = pts[0]!;
@@ -149,8 +158,16 @@ export function MapView({
         startDist: Math.hypot(p1.x - p0.x, p1.y - p0.y),
         startCenter: { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 },
         startTransform: transform,
-        moved: true,
+        maxTravel: 999,
+        hadMultiTouch: true,
+        captured: true,
       };
+      suppressTapRef.current = true;
+      try {
+        e.currentTarget.setPointerCapture(e.pointerId);
+      } catch {
+        // Synthetic pointer events in tests may not allow capture
+      }
     }
   };
 
@@ -165,8 +182,21 @@ export function MapView({
       const p0 = pts[0]!;
       const rawDx = p0.x - g.startCenter.x;
       const rawDy = p0.y - g.startCenter.y;
-      if (!g.moved && Math.hypot(rawDx, rawDy) < 7) return;
-      g.moved = true;
+      const travel = Math.hypot(rawDx, rawDy);
+      if (travel > g.maxTravel) g.maxTravel = travel;
+      if (!shouldSuppressMapTap(g.maxTravel, g.hadMultiTouch)) return;
+
+      suppressTapRef.current = true;
+      if (!g.captured) {
+        g.captured = true;
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          // Ignore synthetic events
+        }
+      }
+      // Allow 1-finger panning whenever zoomed in
+      if (g.startTransform.k <= 1.01) return;
       const { dx, dy } = screenToSvgDelta(rawDx, rawDy);
       setTransform(
         clampTransform({
@@ -186,7 +216,8 @@ export function MapView({
         center.x - g.startCenter.x,
         center.y - g.startCenter.y,
       );
-      g.moved = true;
+      g.hadMultiTouch = true;
+      suppressTapRef.current = true;
       setTransform(
         clampTransform({
           x: g.startTransform.x * (nextK / g.startTransform.k) + dx,
@@ -199,20 +230,27 @@ export function MapView({
 
   const handlePointerUpOrCancel = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!interactive || !pointersRef.current.has(e.pointerId)) return;
-    const wasMoved = gestureRef.current?.moved ?? false;
+    const g = gestureRef.current;
+    const suppress = g ? shouldSuppressMapTap(g.maxTravel, g.hadMultiTouch) : false;
     pointersRef.current.delete(e.pointerId);
+
     if (pointersRef.current.size === 0) {
-      if (wasMoved) {
-        dragSuppressUntilRef.current = performance.now() + 60;
-      }
+      suppressTapRef.current = suppress;
       gestureRef.current = null;
+      if (suppress) {
+        window.setTimeout(() => {
+          suppressTapRef.current = false;
+        }, 80);
+      }
     } else if (pointersRef.current.size === 1) {
       const p0 = [...pointersRef.current.values()][0]!;
       gestureRef.current = {
         startDist: 0,
         startCenter: { x: p0.x, y: p0.y },
         startTransform: transform,
-        moved: true,
+        maxTravel: 999,
+        hadMultiTouch: true,
+        captured: true,
       };
     }
   };
@@ -231,7 +269,7 @@ export function MapView({
 
   const handleTap = (code: string | null) => {
     if (mode !== 'locate' || !onSelectCountry || !code) return;
-    if (performance.now() < dragSuppressUntilRef.current) return;
+    if (suppressTapRef.current) return;
     onSelectCountry(code);
   };
 
@@ -254,15 +292,37 @@ export function MapView({
         ? 'var(--error)'
         : 'var(--accent)';
 
-  const invK = 1 / transform.k;
+  // Scale microstate radius by 1 / sqrt(zoom) so markers stay restrained and never bloat over neighbors
+  const pinScale = 1 / Math.sqrt(transform.k);
   const cx = MAP_WIDTH / 2;
   const cy = MAP_HEIGHT / 2;
   const groupTransform = `translate(${cx + transform.x}, ${cy + transform.y}) scale(${transform.k}) translate(${-cx}, ${-cy})`;
 
+  // Render non-playable dimmed land first, playable countries above, and highlighted/wrong on top
+  const sortedFeatures = useMemo(() => {
+    const dim: typeof renderedFeatures = [];
+    const playable: typeof renderedFeatures = [];
+    const active: typeof renderedFeatures = [];
+    for (const f of renderedFeatures) {
+      const isHighlighted = f.code !== null && f.code === highlightCode;
+      const isWrong = f.code !== null && f.code === wrongCode;
+      if (isHighlighted || isWrong) {
+        active.push(f);
+      } else if (f.code !== null && playableSet.has(f.code)) {
+        playable.push(f);
+      } else {
+        dim.push(f);
+      }
+    }
+    return { dim, playable, active };
+  }, [renderedFeatures, playableSet, highlightCode, wrongCode]);
+
+  const showMicrostateLegend = mode === 'locate' && microstatePins.length > 0;
+
   return (
     <div
       className={`relative overflow-hidden rounded-2xl bg-[var(--map-ocean)] ${className}`}
-      style={{ border: '1px solid var(--border)' }}
+      style={{ border: '1px solid var(--border-card)' }}
     >
       <svg
         ref={svgRef}
@@ -273,46 +333,75 @@ export function MapView({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
-        onLostPointerCapture={handlePointerUpOrCancel}
         onWheel={handleWheel}
         role="img"
         aria-label={`${region} vector map`}
       >
-        <g transform={groupTransform}>
-          {renderedFeatures.map((f) => {
+        <g transform={groupTransform} data-map-transform={groupTransform}>
+          {/* Layer 1: Out-of-region / non-playable land (clearly dimmed, non-interactive) */}
+          {sortedFeatures.dim.map((f) => (
+            <path
+              key={f.key}
+              d={f.d}
+              fill="var(--map-land-dim)"
+              stroke="var(--map-land-dim-stroke)"
+              strokeWidth={0.75}
+              vectorEffect="non-scaling-stroke"
+              strokeLinejoin="round"
+              style={{ pointerEvents: 'none' }}
+            />
+          ))}
+
+          {/* Layer 2: Playable countries with crisp non-scaling internal borders */}
+          {sortedFeatures.playable.map((f) => {
+            const canTap = mode === 'locate' && f.code !== null;
+            return (
+              <path
+                key={f.key}
+                d={f.d}
+                fill="var(--map-land-playable)"
+                stroke="var(--map-border-playable)"
+                strokeWidth={1.1}
+                vectorEffect="non-scaling-stroke"
+                strokeLinejoin="round"
+                onClick={canTap ? () => handleTap(f.code) : undefined}
+                className={canTap ? 'cursor-pointer transition-colors duration-150' : undefined}
+                data-country-code={f.code ?? undefined}
+              />
+            );
+          })}
+
+          {/* Layer 3: Highlighted & wrong countries rendered on top with crisp contrasting stroke */}
+          {sortedFeatures.active.map((f) => {
             const isHighlighted = f.code !== null && f.code === highlightCode;
             const isWrong = f.code !== null && f.code === wrongCode;
-            const isInActive = f.code !== null && activeSet.has(f.code);
-            const canTap = mode === 'locate' && f.code !== null && isInActive;
-
-            let fill = isInActive ? 'var(--map-land-pack)' : 'var(--map-land)';
-            if (isWrong) fill = 'var(--error)';
-            if (isHighlighted) fill = highlightColor;
-
+            const fill = isHighlighted ? highlightColor : isWrong ? 'var(--error)' : 'var(--map-land-playable)';
+            const canTap = mode === 'locate' && f.code !== null && playableSet.has(f.code);
             return (
               <path
                 key={f.key}
                 d={f.d}
                 fill={fill}
-                stroke={isHighlighted || isWrong ? 'rgba(255,255,255,0.45)' : 'var(--map-stroke)'}
-                strokeWidth={(isHighlighted || isWrong ? 1.25 : 0.65) * invK}
+                stroke="var(--map-highlight-stroke)"
+                strokeWidth={1.55}
+                vectorEffect="non-scaling-stroke"
                 strokeLinejoin="round"
                 onClick={canTap ? () => handleTap(f.code) : undefined}
                 className={canTap ? 'cursor-pointer transition-colors duration-150' : undefined}
+                data-country-code={f.code ?? undefined}
               />
             );
           })}
 
-          {/* Microstate & small island circular touch markers */}
+          {/* Layer 4: Sleek, low-profile microstate markers */}
           {microstatePins.map(({ country, x, y }) => {
             const isHighlighted = country.code === highlightCode;
             const isWrong = country.code === wrongCode;
-            const fill = isHighlighted
-              ? highlightColor
-              : isWrong
-                ? 'var(--error)'
-                : 'var(--accent-strong)';
             const isLocateTarget = mode === 'locate';
+            const activeColor = isHighlighted ? highlightColor : 'var(--error)';
+            const baseR = (isHighlighted || isWrong ? 5.2 : 3.6) * pinScale;
+            // Compact proportional touch target: never steals center taps from Italy/France/Germany
+            const hitR = Math.max(6.5, 9.5 * pinScale);
 
             return (
               <g
@@ -322,47 +411,68 @@ export function MapView({
                 className={isLocateTarget ? 'cursor-pointer' : undefined}
                 data-microstate-pin={country.code}
               >
-                {/* Pulsing attention ring for highlighted microstates */}
+                {/* Expanding attention ring ONLY when highlighted */}
                 {isHighlighted && (
                   <circle
-                    r={13 * invK}
+                    r={11.5 * pinScale}
                     fill="none"
                     stroke={highlightColor}
-                    strokeWidth={2 * invK}
+                    strokeWidth={1.8}
+                    vectorEffect="non-scaling-stroke"
                     className="microstate-pulse"
                   />
                 )}
 
-                {/* Subtle outer collar */}
+                {/* Sleek low-profile circular marker */}
                 <circle
-                  r={(isHighlighted || isWrong ? 8 : 5.5) * invK}
-                  fill={isHighlighted || isWrong ? fill : 'var(--bg)'}
-                  fillOpacity={isHighlighted || isWrong ? 0.28 : 0.85}
-                  stroke={isHighlighted || isWrong ? fill : 'var(--text-muted)'}
-                  strokeWidth={(isHighlighted || isWrong ? 1.8 : 1.2) * invK}
+                  r={baseR}
+                  fill={isHighlighted || isWrong ? activeColor : 'var(--microstate-fill)'}
+                  stroke={isHighlighted || isWrong ? 'var(--map-highlight-stroke)' : 'var(--microstate-stroke)'}
+                  strokeWidth={isHighlighted || isWrong ? 1.5 : 1}
+                  vectorEffect="non-scaling-stroke"
                 />
 
-                {/* Core marker dot */}
-                <circle
-                  r={(isHighlighted || isWrong ? 4.2 : 2.9) * invK}
-                  fill={isHighlighted || isWrong ? fill : 'var(--text)'}
-                />
-
-                {/* Generous invisible thumb tap area in Locate on Map */}
-                {isLocateTarget && (
-                  <circle
-                    r={17 * invK}
-                    fill="transparent"
-                    stroke="transparent"
-                    strokeWidth={24}
-                    vectorEffect="non-scaling-stroke"
-                  />
+                {/* Crisp label callout when a microstate is revealed after answer in Locate on Map */}
+                {isLocateTarget && isHighlighted && (
+                  <g transform={`translate(0, ${-11 * pinScale})`} style={{ pointerEvents: 'none' }}>
+                    <text
+                      textAnchor="middle"
+                      fontSize={10 * pinScale}
+                      fontWeight={600}
+                      fill="var(--text)"
+                      stroke="var(--map-ocean)"
+                      strokeWidth={3 * pinScale}
+                      paintOrder="stroke"
+                    >
+                      {country.name}
+                    </text>
+                  </g>
                 )}
+
+                {/* Proportional invisible touch target */}
+                {isLocateTarget && <circle r={hitR} fill="transparent" />}
               </g>
             );
           })}
         </g>
       </svg>
+
+      {/* Subtle microstate legend pill so small pins are self-explanatory */}
+      {showMicrostateLegend && (
+        <div
+          className="pointer-events-none absolute bottom-2.5 left-2.5 flex items-center gap-1.5 rounded-full bg-[var(--surface)]/85 px-2.5 py-1 text-[10px] font-medium text-[var(--text-muted)] backdrop-blur-sm"
+          style={{ border: '1px solid var(--border)' }}
+        >
+          <span
+            className="inline-block h-2 w-2 rounded-full"
+            style={{
+              backgroundColor: 'var(--microstate-fill)',
+              border: '1px solid var(--microstate-stroke)',
+            }}
+          />
+          <span>Microstate</span>
+        </div>
+      )}
 
       {/* Clean minimalist floating zoom controls */}
       {interactive && (

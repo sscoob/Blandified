@@ -1,33 +1,98 @@
-let audioCtx: AudioContext | null = null;
+﻿/**
+ * iOS Safari WebKit requires AudioContext to be created AND resumed
+ * synchronously inside a real user-gesture handler. Any call to
+ * ctx.resume() outside a gesture is silently ignored until iOS 17.4+.
+ *
+ * Strategy:
+ *  1. The first user gesture (pointerdown / touchstart / keydown) installs
+ *     a one-time listener that creates the AudioContext, resumes it, and
+ *     plays a 1-sample silent buffer — the canonical WebKit unlock sequence.
+ *  2. playTone() guards ctx.state === 'suspended' by chaining on resume()
+ *     before scheduling the oscillator, so the very first audible sound
+ *     after enabling Sound Effects never silently drops.
+ *  3. All AudioContext calls are wrapped in try/catch so browsers without
+ *     Web Audio API never throw.
+ *  4. Sound stays 100% silent when enabled === false.
+ */
 
-function getCtx(): AudioContext | null {
+let audioCtx: AudioContext | null = null;
+let unlockListenerInstalled = false;
+
+function getAudioCtor(): typeof AudioContext | null {
   if (typeof window === 'undefined') return null;
+  return (
+    window.AudioContext ??
+    (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext ??
+    null
+  );
+}
+
+/** Create the AudioContext lazily — but do NOT resume here, only inside a gesture. */
+function getCtx(): AudioContext | null {
+  const Ctor = getAudioCtor();
+  if (!Ctor) return null;
   if (!audioCtx) {
-    const Ctor =
-      window.AudioContext ??
-      (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
-    if (!Ctor) return null;
     try {
       audioCtx = new Ctor();
     } catch {
       return null;
     }
   }
-  if (audioCtx.state === 'suspended') {
-    void audioCtx.resume().catch(() => {});
-  }
   return audioCtx;
 }
 
-function playTone(
+/**
+ * Play a 1-frame silent buffer to unlock WebKit's audio system.
+ * Must be called synchronously inside a trusted user-gesture handler.
+ */
+function iosUnlockAudio(): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+  if (ctx.state !== 'suspended') return; // already running
+
+  // Resume synchronously inside the gesture — WebKit requires this.
+  void ctx.resume().catch(() => {});
+
+  // Play a 1-sample silent buffer: the classic WebKit unlock trick.
+  try {
+    const buf = ctx.createBuffer(1, 1, ctx.sampleRate);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(ctx.destination);
+    src.start(0);
+    src.disconnect();
+  } catch {
+    // Non-fatal — resume() alone is usually sufficient on modern WebKit.
+  }
+}
+
+/** Install a one-time passive listener that unlocks audio on first user gesture. */
+function ensureUnlockListener(): void {
+  if (unlockListenerInstalled || typeof window === 'undefined') return;
+  unlockListenerInstalled = true;
+
+  const unlock = () => {
+    iosUnlockAudio();
+    // Remove all three listeners once fired.
+    window.removeEventListener('pointerdown', unlock, true);
+    window.removeEventListener('touchstart', unlock, true);
+    window.removeEventListener('keydown', unlock, true);
+  };
+
+  // Capture phase so we fire before React synthetic event handlers.
+  window.addEventListener('pointerdown', unlock, { capture: true, passive: true, once: true });
+  window.addEventListener('touchstart', unlock, { capture: true, passive: true, once: true });
+  window.addEventListener('keydown', unlock, { capture: true, passive: true, once: true });
+}
+
+function scheduleOscillator(
+  ctx: AudioContext,
   freq: number,
   durationSec: number,
   gainPeak: number,
-  type: OscillatorType = 'sine',
-  delaySec = 0,
+  type: OscillatorType,
+  delaySec: number,
 ): void {
-  const ctx = getCtx();
-  if (!ctx) return;
   const now = ctx.currentTime + delaySec;
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
@@ -42,8 +107,42 @@ function playTone(
   osc.stop(now + durationSec + 0.02);
 }
 
+function playTone(
+  freq: number,
+  durationSec: number,
+  gainPeak: number,
+  type: OscillatorType = 'sine',
+  delaySec = 0,
+): void {
+  const ctx = getCtx();
+  if (!ctx) return;
+
+  if (ctx.state === 'suspended') {
+    // The context is still suspended (e.g. iOS WebKit has not been unlocked yet,
+    // or the browser paused it after inactivity). Attempt to resume and schedule
+    // the oscillator only after the state flips to running so the note isn't lost.
+    ctx.resume().then(() => {
+      try {
+        scheduleOscillator(ctx, freq, durationSec, gainPeak, type, 0);
+      } catch {
+        // Non-fatal — oscillator scheduling can fail on some browsers.
+      }
+    }).catch(() => {});
+    return;
+  }
+
+  try {
+    scheduleOscillator(ctx, freq, durationSec, gainPeak, type, delaySec);
+  } catch {
+    // Non-fatal
+  }
+}
+
 export function playSound(kind: 'correct' | 'wrong' | 'complete' | 'tap', enabled: boolean): void {
   if (!enabled) return;
+  // Install the iOS unlock listener the first time the user enables sound.
+  ensureUnlockListener();
+
   if (kind === 'correct') {
     playTone(660, 0.11, 0.06, 'sine', 0);
     playTone(880, 0.14, 0.05, 'sine', 0.045);

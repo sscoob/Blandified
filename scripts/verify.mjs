@@ -143,7 +143,45 @@ for (const c of countries) {
     `Mercator projection failed for ${c.name} [${c.lng}, ${c.lat}]`,
   );
 }
-ok(`Map coverage verified: ${polygonMatched}/${countries.length} polygon-matched, ${microstatePinned} microstate touch pins, all coordinates project cleanly`);
+
+// Explicit check for notorious world-atlas quirks & microstate coordinates
+const TRICKY_POLYGON_CODES = ['fr', 'no', 'xk', 'ps', 'cy', 'so', 'tw', 'ss', 'fj'];
+const TRICKY_MICROSTATES = ['va', 'mc', 'sm', 'li', 'ad', 'mt', 'sg', 'bh', 'mv', 'tv', 'nr'];
+const byCode = new Map(countries.map((c) => [c.code, c]));
+
+for (const code of TRICKY_POLYGON_CODES) {
+  const c = byCode.get(code);
+  assert(Boolean(c), `Missing tricky country in dataset: ${code}`);
+  if (c) {
+    const hasPoly =
+      atlasById.has(c.numericCode) || (c.mapFeatureName && atlasByName.has(c.mapFeatureName));
+    assert(hasPoly, `Tricky country ${c.name} (${code}) missing polygon match in world-atlas 50m`);
+  }
+}
+
+const REGION_GEO_BOUNDS = {
+  Europe: { minLat: 34, maxLat: 72, minLng: -26, maxLng: 46 },
+  Asia: { minLat: -12, maxLat: 56, minLng: 25, maxLng: 147 },
+  'North America': { minLat: 6, maxLat: 84, minLng: -170, maxLng: -12 },
+  'South America': { minLat: -56, maxLat: 14, minLng: -84, maxLng: -33 },
+  Africa: { minLat: -36, maxLat: 38, minLng: -26, maxLng: 60 },
+  Oceania: { minLat: -48, maxLat: 22, minLng: -180, maxLng: 180 },
+};
+
+for (const code of TRICKY_MICROSTATES) {
+  const c = byCode.get(code);
+  assert(Boolean(c && c.isMicrostate), `Expected ${code} to be marked isMicrostate: true`);
+}
+
+for (const c of countries) {
+  if (!c.isMicrostate) continue;
+  const b = REGION_GEO_BOUNDS[c.continent];
+  assert(
+    c.lat >= b.minLat && c.lat <= b.maxLat && c.lng >= b.minLng && c.lng <= b.maxLng,
+    `Microstate ${c.name} (${c.code}) [${c.lat}, ${c.lng}] outside ${c.continent} bounds`,
+  );
+}
+ok(`Map coverage verified: ${polygonMatched}/${countries.length} polygon-matched, ${microstatePinned} microstate touch pins, tricky world-atlas cases & bounds verified`);
 
 // 4. Verify PNG icons in public/
 function verifyPng(filePath, expectedW, expectedH) {

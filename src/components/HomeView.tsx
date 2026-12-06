@@ -100,24 +100,16 @@ export function HomeView({
       </header>
 
       <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-4 safe-bottom pb-10">
-        {/* Refined Dark-Glass Smart Review Banner (Weak Spots) */}
+        {/* Practice Weak Spots */}
         {weakSpots.length > 0 && (
           <button
             type="button"
             onClick={() => onOpenPack('weak-spots')}
-            className="surface-card flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left"
-            style={{
-              background:
-                'linear-gradient(135deg, rgba(99, 102, 241, 0.14) 0%, rgba(19, 19, 23, 0.92) 72%)',
-              borderColor: 'rgba(99, 102, 241, 0.34)',
-              boxShadow:
-                'inset 0 1px 0 0 rgba(129, 140, 248, 0.16), 0 8px 24px -12px rgba(99, 102, 241, 0.35)',
-            }}
+            className="weak-spots-banner flex w-full items-center justify-between rounded-2xl px-4 py-3.5 text-left"
           >
             <div className="flex items-center gap-3">
               <div
-                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)]/20 text-[var(--accent-strong)]"
-                style={{ border: '1px solid rgba(129, 140, 248, 0.3)' }}
+                className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[var(--border-card)] bg-[var(--accent)]/20 text-[var(--accent-strong)]"
               >
                 <Sparkles className="h-4 w-4" strokeWidth={1.9} />
               </div>
@@ -137,7 +129,7 @@ export function HomeView({
         {/* Difficulty Packs (3-column compact grid) */}
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               Difficulty Packs
             </h2>
           </div>
@@ -185,7 +177,7 @@ export function HomeView({
         {/* Regions (2-col mobile / 3-col sm with crisp real-GeoJSON silhouettes) */}
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               Regions
             </h2>
           </div>
@@ -200,12 +192,7 @@ export function HomeView({
                   onClick={() => onOpenPack(pack.id)}
                   className="surface-card flex flex-col justify-between gap-2.5 rounded-2xl p-3 text-left"
                 >
-                  <div className="flex items-start justify-between">
-                    {pack.continent && <ContinentSilhouette continent={pack.continent} />}
-                    <span className="tabular-nums text-[11px] font-medium text-[var(--text-dim)]">
-                      {stats.total}
-                    </span>
-                  </div>
+                  {pack.continent && <ContinentSilhouette continent={pack.continent} />}
                   <div className="flex flex-col gap-1.5">
                     <div className="flex items-baseline justify-between gap-1">
                       <span className="truncate text-[13px] font-semibold">{pack.shortTitle}</span>
@@ -229,7 +216,7 @@ export function HomeView({
         {/* Global Tracks */}
         <section className="flex flex-col gap-2.5">
           <div className="flex items-center justify-between px-0.5">
-            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+            <h2 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               Global Tracks
             </h2>
           </div>
@@ -284,7 +271,7 @@ export function HomeView({
                 <div>
                   <div className="text-[15px] font-semibold">World Geography</div>
                   <div className="text-xs text-[var(--text-muted)]">
-                    Map Identify &amp; Locate on Map with microstate pins
+                    Map Identify &amp; interactive Locate on Map
                   </div>
                 </div>
               </div>

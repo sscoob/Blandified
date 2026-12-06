@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Check,
@@ -9,6 +9,7 @@ import {
   X,
 } from 'lucide-react';
 import { flagUrl } from '../data/countries';
+import { evaluateSwipeRelease, getSwipeTintDirection, getSwipeTintStrength, isTapGesture } from '../lib/gestures';
 import { buildPrioritizedQueue } from '../lib/quiz';
 import { playSound } from '../lib/sound';
 import type { Country, CountryProgress } from '../types';
@@ -26,10 +27,23 @@ interface FlashcardsViewProps {
   onRateCard: (code: string, known: boolean) => void;
 }
 
+interface CardDrag {
+  pointerId: number;
+  startX: number;
+  startY: number;
+  currentX: number;
+  currentY: number;
+  lastX: number;
+  lastTime: number;
+  velocityX: number;
+  totalTravel: number;
+}
+
+const RELEASE_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)';
+
 export function FlashcardsView({
   packTitle,
   packCountries,
-  allActiveCountries,
   progressMap,
   soundEnabled,
   onBack,
@@ -44,13 +58,17 @@ export function FlashcardsView({
   const [flipped, setFlipped] = useState(false);
   const [knownCount, setKnownCount] = useState(0);
   const [learningCount, setLearningCount] = useState(0);
-  const [dragX, setDragX] = useState(0);
+  const cardRef = useRef<HTMLDivElement>(null);
+  const motionRef = useRef<HTMLDivElement>(null);
+  const tintRef = useRef<HTMLDivElement>(null);
+  const knowBadgeRef = useRef<HTMLSpanElement>(null);
+  const learnBadgeRef = useRef<HTMLSpanElement>(null);
+  // A populated drag ref means this pointer owns the card until release or cancellation.
+  const dragRef = useRef<CardDrag | null>(null);
+  const frameRef = useRef<number | null>(null);
+  const ratingTimerRef = useRef<number | null>(null);
 
-  const startXRef = useRef<number | null>(null);
-  const draggedRef = useRef(false);
-  const ratingLockRef = useRef(false);
-
-  const card = useMemo(() => deck[index] ?? null, [deck, index]);
+  const card = deck[index];
   const done = deck.length > 0 && index >= deck.length;
 
   // Preload next 3 cards' flag SVGs so card transitions have zero blank-box flash
@@ -63,57 +81,154 @@ export function FlashcardsView({
     }
   }, [deck, index]);
 
-  // Reset rating lock whenever card index advances
-  useEffect(() => {
-    ratingLockRef.current = false;
-  }, [index]);
+  useLayoutEffect(() => () => {
+    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+    if (ratingTimerRef.current !== null) window.clearTimeout(ratingTimerRef.current);
+  }, []);
+
+  const paintCard = (dx: number, dy: number) => {
+    const rotation = Math.max(-22, Math.min(22, dx * 0.045));
+    const direction = getSwipeTintDirection(dx);
+    const strength = getSwipeTintStrength(dx);
+    const tone = direction === 'know' ? 'var(--success)' : 'var(--error)';
+    const motion = motionRef.current;
+    const tint = tintRef.current;
+    if (motion) motion.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${rotation}deg)`;
+    if (tint) {
+      if (direction) tint.style.color = tone;
+      tint.style.opacity = String(strength);
+    }
+    if (knowBadgeRef.current) knowBadgeRef.current.style.opacity = direction === 'know' ? String(strength) : '0';
+    if (learnBadgeRef.current) learnBadgeRef.current.style.opacity = direction === 'learn' ? String(strength) : '0';
+  };
+
+  const stopDrag = () => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
+    frameRef.current = null;
+    const element = cardRef.current;
+    if (drag && element?.hasPointerCapture(drag.pointerId)) element.releasePointerCapture(drag.pointerId);
+  };
+
+  const setReleaseTransition = (duration: number) => {
+    if (motionRef.current) motionRef.current.style.transition = duration ? `transform ${duration}ms ${RELEASE_EASING}` : 'none';
+    const fade = duration ? `opacity ${duration}ms ${RELEASE_EASING}` : 'none';
+    if (tintRef.current) tintRef.current.style.transition = fade;
+    if (knowBadgeRef.current) knowBadgeRef.current.style.transition = fade;
+    if (learnBadgeRef.current) learnBadgeRef.current.style.transition = fade;
+  };
+
+  const resetMotion = () => {
+    stopDrag();
+    if (ratingTimerRef.current !== null) window.clearTimeout(ratingTimerRef.current);
+    ratingTimerRef.current = null;
+    setReleaseTransition(0);
+    paintCard(0, 0);
+  };
 
   const rate = (known: boolean) => {
-    if (!card || ratingLockRef.current) return;
-    ratingLockRef.current = true;
-    onRateCard(card.code, known);
-    playSound(known ? 'correct' : 'wrong', soundEnabled);
-    if (known) setKnownCount((n) => n + 1);
-    else setLearningCount((n) => n + 1);
-    setFlipped(false);
-    setDragX(0);
-    setIndex((i) => i + 1);
+    if (!card || !motionRef.current || ratingTimerRef.current !== null) return;
+    stopDrag();
+    const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220;
+    setReleaseTransition(duration);
+    paintCard((known ? 1 : -1) * (window.innerWidth + 80), 0);
+    ratingTimerRef.current = window.setTimeout(() => {
+      onRateCard(card.code, known);
+      playSound(known ? 'correct' : 'wrong', soundEnabled);
+      if (known) setKnownCount((n) => n + 1);
+      else setLearningCount((n) => n + 1);
+      setFlipped(false);
+      setIndex((i) => i + 1);
+      ratingTimerRef.current = null;
+    }, duration);
   };
 
   const restart = () => {
-    ratingLockRef.current = false;
+    resetMotion();
     setDeck(buildPrioritizedQueue(packCountries, progressMap));
     setIndex(0);
     setFlipped(false);
     setKnownCount(0);
     setLearningCount(0);
-    setDragX(0);
+  };
+
+  const changeFrontMode = (mode: typeof frontMode) => {
+    resetMotion();
+    setFlipped(false);
+    setFrontMode(mode);
+  };
+
+  const flipCard = () => {
+    if (dragRef.current || ratingTimerRef.current !== null) return;
+    playSound('tap', soundEnabled);
+    setFlipped((value) => !value);
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    startXRef.current = e.clientX;
-    draggedRef.current = false;
+    if (e.button !== 0 || !e.isPrimary || dragRef.current || ratingTimerRef.current !== null) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    setReleaseTransition(0);
+    paintCard(0, 0);
+    dragRef.current = {
+      pointerId: e.pointerId,
+      startX: e.clientX,
+      startY: e.clientY,
+      currentX: e.clientX,
+      currentY: e.clientY,
+      lastX: e.clientX,
+      lastTime: e.timeStamp,
+      velocityX: 0,
+      totalTravel: 0,
+    };
+  };
+
+  const samplePointer = (drag: CardDrag, e: React.PointerEvent<HTMLDivElement>) => {
+    const elapsed = e.timeStamp - drag.lastTime;
+    if (elapsed > 80) drag.velocityX = 0;
+    if (e.clientX === drag.currentX && e.clientY === drag.currentY) return;
+    if (elapsed > 0) drag.velocityX = (e.clientX - drag.lastX) / elapsed;
+    drag.totalTravel += Math.hypot(e.clientX - drag.currentX, e.clientY - drag.currentY);
+    drag.currentX = drag.lastX = e.clientX;
+    drag.currentY = e.clientY;
+    drag.lastTime = e.timeStamp;
   };
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (startXRef.current === null) return;
-    const dx = e.clientX - startXRef.current;
-    if (Math.abs(dx) > 10) draggedRef.current = true;
-    setDragX(Math.max(-140, Math.min(140, dx)));
+    const drag = dragRef.current;
+    if (drag?.pointerId !== e.pointerId) return;
+    samplePointer(drag, e);
+    if (frameRef.current !== null) return;
+    frameRef.current = window.requestAnimationFrame(() => {
+      frameRef.current = null;
+      paintCard(drag.currentX - drag.startX, (drag.currentY - drag.startY) * 0.25);
+    });
   };
 
-  const handlePointerUp = () => {
-    if (startXRef.current === null) return;
-    startXRef.current = null;
-    if (dragX > 85) {
-      rate(true);
+  const snapBack = () => {
+    setReleaseTransition(window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 240);
+    paintCard(0, 0);
+  };
+
+  const handlePointerUp = (e: React.PointerEvent<HTMLDivElement>) => {
+    const drag = dragRef.current;
+    if (drag?.pointerId !== e.pointerId) return;
+    samplePointer(drag, e);
+    stopDrag();
+    if (isTapGesture(drag.totalTravel)) {
+      paintCard(0, 0);
+      flipCard();
       return;
     }
-    if (dragX < -85) {
-      rate(false);
-      return;
-    }
-    setDragX(0);
+    const decision = evaluateSwipeRelease(drag.currentX - drag.startX, drag.velocityX);
+    if (decision) rate(decision === 'know');
+    else snapBack();
+  };
+
+  const handlePointerCancel = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (dragRef.current?.pointerId !== e.pointerId) return;
+    stopDrag();
+    snapBack();
   };
 
   if (deck.length === 0) {
@@ -178,11 +293,11 @@ export function FlashcardsView({
               Still-learning cards were added to your Weak Spots deck.
             </p>
             <div className="mt-5 grid w-full grid-cols-2 gap-2.5">
-              <div className="rounded-xl bg-[var(--success-soft)] py-3 text-[var(--success)]">
+              <div className="rounded-xl bg-[var(--success-soft)] py-3 text-[var(--success-text)]">
                 <div className="tabular-nums text-xl font-semibold">{knownCount}</div>
                 <div className="text-xs">Know it</div>
               </div>
-              <div className="rounded-xl bg-[var(--error-soft)] py-3 text-[var(--error)]">
+              <div className="rounded-xl bg-[var(--error-soft)] py-3 text-[var(--error-text)]">
                 <div className="tabular-nums text-xl font-semibold">{learningCount}</div>
                 <div className="text-xs">Still learning</div>
               </div>
@@ -233,10 +348,8 @@ export function FlashcardsView({
           >
             <button
               type="button"
-              onClick={() => {
-                setFrontMode('flag');
-                setFlipped(false);
-              }}
+              onClick={() => changeFrontMode('flag')}
+              aria-pressed={frontMode === 'flag'}
               className={`flex items-center gap-1 rounded-[9px] px-2.5 py-1 font-medium transition-colors ${
                 frontMode === 'flag'
                   ? 'bg-[var(--surface-active)] text-[var(--text)]'
@@ -248,10 +361,8 @@ export function FlashcardsView({
             </button>
             <button
               type="button"
-              onClick={() => {
-                setFrontMode('map');
-                setFlipped(false);
-              }}
+              onClick={() => changeFrontMode('map')}
+              aria-pressed={frontMode === 'map'}
               className={`flex items-center gap-1 rounded-[9px] px-2.5 py-1 font-medium transition-colors ${
                 frontMode === 'map'
                   ? 'bg-[var(--surface-active)] text-[var(--text)]'
@@ -290,86 +401,91 @@ export function FlashcardsView({
         {/* Swipeable / Tappable Flashcard (clean non-glitchy iOS flip) */}
         <main className="flex min-h-0 flex-1 items-center justify-center py-1">
           <div
+            key={`${card.code}:${index}`}
+            ref={cardRef}
             role="button"
             tabIndex={0}
             aria-label={flipped ? `Card back: ${card.name}` : 'Tap to flip flashcard'}
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
-            onPointerCancel={handlePointerUp}
-            onClick={() => {
-              if (draggedRef.current) return;
-              playSound('tap', soundEnabled);
-              setFlipped((f) => !f);
+            onPointerCancel={handlePointerCancel}
+            onLostPointerCapture={handlePointerCancel}
+            onClick={(e) => {
+              if (e.detail === 0) flipCard();
             }}
             onKeyDown={(e) => {
               if (e.key === ' ' || e.key === 'Enter') {
                 e.preventDefault();
-                setFlipped((f) => !f);
+                if (!e.repeat) flipCard();
               }
             }}
-            className="surface-static answer-card-sheen relative flex h-full max-h-[500px] w-full flex-col items-center justify-between overflow-hidden rounded-3xl p-5 transition-[transform,border-color] duration-150"
-            style={{
-              transform: `translateX(${dragX}px) rotate(${dragX * 0.04}deg)`,
-              borderColor:
-                dragX > 45
-                  ? 'var(--success)'
-                  : dragX < -45
-                    ? 'var(--error)'
-                    : 'var(--border-strong)',
-            }}
+            className="flashcard-enter relative h-full max-h-[500px] w-full select-none"
+            style={{ touchAction: 'none' }}
           >
-            {!flipped ? (
-              <>
-                <span className="text-[11px] font-medium tracking-wider text-[var(--text-dim)] uppercase">
-                  Tap card to reveal
-                </span>
-                <div className="flag-stage-vignette flex min-h-0 w-full flex-1 items-center justify-center rounded-2xl py-4">
-                  {frontMode === 'flag' ? (
-                    <Flag
-                      code={card.code}
-                      name="Flashcard flag"
-                      priority
-                      className="w-64 max-w-[78%] rounded-xl shadow-lg"
-                    />
-                  ) : (
-                    <MapView
-                      region={card.continent}
-                      mode="preview"
-                      activeCountries={allActiveCountries}
-                      highlightCode={card.code}
-                      className="h-full max-h-64 w-full"
-                    />
-                  )}
-                </div>
-                <span className="text-xs text-[var(--text-muted)]">
-                  Swipe right if known · left to review
-                </span>
-              </>
-            ) : (
-              <div className="flex h-full w-full flex-col justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <Flag code={card.code} name={card.name} priority className="w-16 shrink-0 rounded-lg" />
-                  <div className="min-w-0">
-                    <h2 className="truncate text-xl font-semibold tracking-tight">{card.name}</h2>
-                    <p className="text-sm text-[var(--text-muted)]">
-                      Capital: <span className="font-medium text-[var(--text)]">{card.capital}</span>
-                    </p>
-                    <p className="text-xs text-[var(--text-dim)]">
-                      {card.continent} · Level {card.difficulty}
-                    </p>
+            <div ref={motionRef} className="flashcard-scene relative h-full w-full" style={{ transition: 'none' }}>
+              <div key={frontMode} className={`flashcard-inner relative h-full w-full ${flipped ? 'is-flipped' : ''}`}>
+                <div aria-hidden={flipped} className="flashcard-face surface-static answer-card-sheen absolute inset-0 flex flex-col items-center justify-between rounded-3xl p-5">
+                  <span className="text-[11px] font-medium tracking-wider text-[var(--text-muted)] uppercase">
+                    Tap card to reveal
+                  </span>
+                  <div className="flag-stage-vignette flex min-h-0 w-full flex-1 items-center justify-center rounded-2xl py-4">
+                    {frontMode === 'flag' ? (
+                      <Flag
+                        code={card.code}
+                        name="Flashcard flag"
+                        priority
+                        className="w-64 max-w-[78%] rounded-xl shadow-lg"
+                      />
+                    ) : (
+                      <MapView
+                        region={card.continent}
+                        mode="preview"
+                        activeCountries={packCountries}
+                        resetKey={`${card.code}:${frontMode}`}
+                        highlightCode={card.code}
+                        className="h-full max-h-64 w-full"
+                      />
+                    )}
                   </div>
+                  <span className="text-xs text-[var(--text-muted)]">
+                    Swipe right if known · left to review
+                  </span>
                 </div>
+                <div aria-hidden={!flipped} className="flashcard-face flashcard-back surface-static answer-card-sheen absolute inset-0 flex flex-col justify-between gap-3 rounded-3xl p-5">
+                  <div className="flex items-center gap-3">
+                    <Flag code={card.code} name={card.name} priority className="w-16 shrink-0 rounded-lg" />
+                    <div className="min-w-0">
+                      <h2 className="truncate text-xl font-semibold tracking-tight">{card.name}</h2>
+                      <p className="text-sm text-[var(--text-muted)]">
+                        Capital: <span className="font-medium text-[var(--text)]">{card.capital}</span>
+                      </p>
+                      <p className="text-xs text-[var(--text-muted)]">
+                        {card.continent} · Level {card.difficulty}
+                      </p>
+                    </div>
+                  </div>
 
-                <MapView
-                  region={card.continent}
-                  mode="preview"
-                  activeCountries={allActiveCountries}
-                  highlightCode={card.code}
-                  className="min-h-0 flex-1 w-full"
-                />
+                  <MapView
+                    region={card.continent}
+                    mode="preview"
+                    activeCountries={packCountries}
+                    resetKey={`${card.code}:${frontMode}`}
+                    highlightCode={card.code}
+                    className="min-h-0 flex-1 w-full"
+                  />
+                </div>
               </div>
-            )}
+              <div aria-hidden="true" className="pointer-events-none absolute inset-0">
+                <div ref={tintRef} className="absolute inset-0 rounded-3xl border-2 border-current bg-[color-mix(in_srgb,currentColor_12%,transparent)] opacity-0" />
+                <span ref={learnBadgeRef} className="absolute left-4 top-4 rounded-full border border-[var(--error)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--error-text)] opacity-0">
+                  Still learning
+                </span>
+                <span ref={knowBadgeRef} className="absolute right-4 top-4 rounded-full border border-[var(--success)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--success-text)] opacity-0">
+                  Know it
+                </span>
+              </div>
+            </div>
           </div>
         </main>
 
@@ -381,7 +497,7 @@ export function FlashcardsView({
             className="btn-press flex items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-semibold"
             style={{
               backgroundColor: 'var(--error-soft)',
-              color: 'var(--error)',
+              color: 'var(--error-text)',
               border: '1px solid rgba(239, 68, 68, 0.28)',
             }}
           >
@@ -394,7 +510,7 @@ export function FlashcardsView({
             className="btn-press flex items-center justify-center gap-2 rounded-2xl py-3.5 text-sm font-semibold"
             style={{
               backgroundColor: 'var(--success-soft)',
-              color: 'var(--success)',
+              color: 'var(--success-text)',
               border: '1px solid rgba(34, 197, 94, 0.28)',
             }}
           >

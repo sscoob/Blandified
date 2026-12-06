@@ -219,6 +219,104 @@ export function isCountryMastered(progress: CountryProgress | undefined): boolea
   return progress.correct >= 1 && progress.weakWeight === 0;
 }
 
+export function isCapitalsMastered(progress: CountryProgress | undefined): boolean {
+  return Boolean(progress && (progress.capitalsCorrect ?? 0) >= 1 && progress.weakWeight === 0);
+}
+
+export function isMapMastered(progress: CountryProgress | undefined): boolean {
+  return Boolean(progress && (progress.mapCorrect ?? 0) >= 1 && progress.weakWeight === 0);
+}
+
+export type TrackId = 'capitals' | 'geography';
+
+export interface TrackStats {
+  mastered: number;
+  total: number;
+  percent: number;
+  starsEarned: number;
+  totalStars: number;
+}
+
+// The 8 track modes shown on each track's hub, as persisted mode keys:
+// two global modes on the 'all' pack + one regional mode per region pack
+const CAPITALS_TRACK_KEYS: readonly string[] = [
+  modeKey('all', 'capitals'),
+  modeKey('all', 'capitals-reverse'),
+  ...REGION_PACKS.map((r) => modeKey(r.id, 'capitals')),
+];
+
+const GEOGRAPHY_TRACK_KEYS: readonly string[] = [
+  modeKey('all', 'map-identify'),
+  modeKey('all', 'map-locate'),
+  ...REGION_PACKS.map((r) => modeKey(r.id, 'map-locate')),
+];
+
+export function getTrackStats(
+  track: TrackId,
+  activeCountries: readonly Country[],
+  progressMap: Record<string, CountryProgress>,
+  modesMap: Record<string, ModeBest>,
+): TrackStats {
+  const total = activeCountries.length;
+  const isMastered = track === 'capitals' ? isCapitalsMastered : isMapMastered;
+  let mastered = 0;
+  for (const c of activeCountries) {
+    if (isMastered(progressMap[c.code])) mastered++;
+  }
+  const percent = total > 0 ? Math.round((mastered / total) * 100) : 0;
+
+  // Stars across the exact 8 track modes shown on the track hub
+  const trackKeys = track === 'capitals' ? CAPITALS_TRACK_KEYS : GEOGRAPHY_TRACK_KEYS;
+  let starsEarned = 0;
+  for (const key of trackKeys) {
+    if (modesMap[key]?.starred) starsEarned++;
+  }
+
+  return { mastered, total, percent, starsEarned, totalStars: 8 };
+}
+
+export interface StarEarnParams {
+  isBlitz: boolean;
+  score: number;
+  answeredCount: number;
+  poolLength: number;
+  accuracy: number;
+  lives: number;
+}
+
+export function evaluateStarEarned({
+  isBlitz,
+  score,
+  answeredCount,
+  poolLength,
+  accuracy,
+  lives,
+}: StarEarnParams): boolean {
+  if (isBlitz) {
+    return score >= 15;
+  }
+  const finishedFullRun = answeredCount >= poolLength && lives > 0 && accuracy >= 80;
+  if (poolLength <= 25) {
+    return finishedFullRun;
+  }
+  const milestoneScore = Math.min(25, Math.ceil(poolLength * 0.5));
+  const hitMilestone = score >= milestoneScore && accuracy >= 85;
+  return finishedFullRun || hitMilestone;
+}
+
+export function getStarRequirementHint({
+  isBlitz,
+  poolLength,
+}: {
+  isBlitz: boolean;
+  poolLength: number;
+}): string {
+  if (isBlitz) return 'Star: score 15+ in 60s';
+  if (poolLength <= 25) return 'Star: finish with 80%+ accuracy';
+  const milestoneScore = Math.min(25, Math.ceil(poolLength * 0.5));
+  return `Star: ${milestoneScore}+ correct at 85%+, or finish at 80%+`;
+}
+
 export function getWeakSpotCountries(
   activeCountries: readonly Country[],
   progressMap: Record<string, CountryProgress>,

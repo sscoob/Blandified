@@ -12,7 +12,7 @@ import {
   PACK_BY_ID,
   PACK_MODES,
 } from './lib/packs';
-import { applyCountryResult } from './lib/quiz';
+import { applyCountryResult, type AnswerTrack } from './lib/quiz';
 import {
   createEmptyData,
   loadPersistedData,
@@ -174,12 +174,18 @@ export function App() {
     }));
   }, []);
 
-  const handleRecordAnswer = useCallback((code: string, correct: boolean) => {
+  const handleRecordAnswer = useCallback((code: string, correct: boolean, modeId?: ScoredModeId) => {
+    const track: AnswerTrack =
+      modeId === 'capitals' || modeId === 'capitals-reverse'
+        ? 'capitals'
+        : modeId === 'map-identify' || modeId === 'map-locate'
+          ? 'map'
+          : 'flags';
     setData((prev) => ({
       ...prev,
       countries: {
         ...prev.countries,
-        [code]: applyCountryResult(prev.countries[code], correct),
+        [code]: applyCountryResult(prev.countries[code], correct, Date.now(), track),
       },
     }));
   }, []);

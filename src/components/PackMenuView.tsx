@@ -15,6 +15,7 @@ import {
   Star,
 } from 'lucide-react';
 import {
+  getTrackStats,
   getPackStats,
   modeKey,
   PACK_BY_ID,
@@ -60,6 +61,29 @@ function ModeIcon({ modeId }: { modeId: GameModeId }) {
   }
 }
 
+function ModeStar({
+  packId,
+  modeId,
+  modesMap,
+}: {
+  packId: PackId;
+  modeId: GameModeId;
+  modesMap: Record<string, ModeBest>;
+}) {
+  const starred = modesMap[modeKey(packId, modeId)]?.starred;
+  return (
+    <Star
+      aria-hidden="true"
+      className={`h-4 w-4 ${
+        starred
+          ? 'fill-[var(--star)] text-[var(--star)]'
+          : 'fill-none text-[var(--text-dim)]'
+      }`}
+      strokeWidth={1.75}
+    />
+  );
+}
+
 export function PackMenuView({
   packId,
   focusTrack = null,
@@ -73,7 +97,10 @@ export function PackMenuView({
 }: PackMenuViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
   const meta = PACK_BY_ID.get(packId);
-  const stats = getPackStats(packId, packCountries, progressMap, modesMap);
+  const stats =
+    focusTrack === 'capitals' || focusTrack === 'geography'
+      ? getTrackStats(focusTrack, packCountries, progressMap, modesMap)
+      : getPackStats(packId, packCountries, progressMap, modesMap);
 
   const headerTitle =
     focusTrack === 'capitals'
@@ -83,6 +110,18 @@ export function PackMenuView({
         : (meta?.title ?? 'Pack');
 
   const isEmpty = packCountries.length === 0;
+  const masteryUnit =
+    focusTrack === 'capitals'
+      ? 'capitals'
+      : focusTrack === 'geography'
+        ? 'locations'
+        : '';
+  const masteryLabel =
+    focusTrack === 'capitals'
+      ? 'Capitals Mastery'
+      : focusTrack === 'geography'
+        ? 'Geography Mastery'
+        : 'Pack Mastery';
 
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
@@ -102,7 +141,7 @@ export function PackMenuView({
             <div>
               <h1 className="text-lg font-semibold leading-tight tracking-tight">{headerTitle}</h1>
               <p className="text-xs text-[var(--text-muted)] tabular-nums">
-                {stats.mastered} / {stats.total} mastered · {stats.percent}%
+                {`${stats.mastered} / ${stats.total}${masteryUnit ? ` ${masteryUnit}` : ''} mastered · ${stats.percent}%`}
               </p>
             </div>
           </div>
@@ -123,7 +162,7 @@ export function PackMenuView({
         {/* Progress Bar Card */}
         <div className="surface-static flex flex-col gap-2 rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-xs">
-            <span className="font-medium text-[var(--text-muted)]">Pack Mastery</span>
+            <span className="font-medium text-[var(--text-muted)]">{masteryLabel}</span>
             <span className="tabular-nums font-medium text-[var(--text)]">
               {stats.starsEarned} / {stats.totalStars} stars
             </span>
@@ -139,7 +178,7 @@ export function PackMenuView({
         {/* Focused Track Shortcuts (Capitals or World Geography) */}
         {focusTrack === 'capitals' && (
           <section className="flex flex-col gap-2.5">
-            <h2 className="px-0.5 text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+            <h2 className="px-0.5 text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               Capitals Modes
             </h2>
             <div className="grid grid-cols-1 gap-2.5">
@@ -154,12 +193,15 @@ export function PackMenuView({
                   </div>
                   <div>
                     <div className="text-sm font-semibold">Country → Capital</div>
-                    <div className="text-xs text-[var(--text-muted)]">
+                    <div className="text-xs text-[var(--text-muted)] tabular-nums">
                       Flag &amp; country shown · pick 1 of 4 capitals
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                <div className="ml-2 flex shrink-0 items-center gap-2">
+                  <ModeStar packId="all" modeId="capitals" modesMap={modesMap} />
+                  <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                </div>
               </button>
 
               <button
@@ -173,12 +215,15 @@ export function PackMenuView({
                   </div>
                   <div>
                     <div className="text-sm font-semibold">Capital → Country</div>
-                    <div className="text-xs text-[var(--text-muted)]">
+                    <div className="text-xs text-[var(--text-muted)] tabular-nums">
                       Capital city shown · pick 1 of 4 nations
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                <div className="ml-2 flex shrink-0 items-center gap-2">
+                  <ModeStar packId="all" modeId="capitals-reverse" modesMap={modesMap} />
+                  <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                </div>
               </button>
 
               <button
@@ -201,7 +246,7 @@ export function PackMenuView({
               </button>
             </div>
 
-            <h2 className="mt-2 px-0.5 text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+            <h2 className="mt-2 px-0.5 text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               By Region
             </h2>
             <div className="grid grid-cols-2 gap-2.5">
@@ -213,7 +258,10 @@ export function PackMenuView({
                   className="surface-card flex items-center justify-between rounded-xl px-3.5 py-3 text-left"
                 >
                   <span className="text-sm font-medium">{r.shortTitle}</span>
-                  <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                  <span className="ml-2 flex shrink-0 items-center gap-2">
+                    <ModeStar packId={r.id} modeId="capitals" modesMap={modesMap} />
+                    <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                  </span>
                 </button>
               ))}
             </div>
@@ -222,7 +270,7 @@ export function PackMenuView({
 
         {focusTrack === 'geography' && (
           <section className="flex flex-col gap-2.5">
-            <h2 className="px-0.5 text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+            <h2 className="px-0.5 text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               World Map Modes
             </h2>
             <div className="grid grid-cols-1 gap-2.5">
@@ -237,12 +285,15 @@ export function PackMenuView({
                   </div>
                   <div>
                     <div className="text-sm font-semibold">World Map Identify</div>
-                    <div className="text-xs text-[var(--text-muted)]">
+                    <div className="text-xs text-[var(--text-muted)] tabular-nums">
                       Auto-zoomed regional map · pick 1 of 4 names
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                <div className="ml-2 flex shrink-0 items-center gap-2">
+                  <ModeStar packId="all" modeId="map-identify" modesMap={modesMap} />
+                  <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                </div>
               </button>
 
               <button
@@ -261,11 +312,14 @@ export function PackMenuView({
                     </div>
                   </div>
                 </div>
-                <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                <div className="ml-2 flex shrink-0 items-center gap-2">
+                  <ModeStar packId="all" modeId="map-locate" modesMap={modesMap} />
+                  <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                </div>
               </button>
             </div>
 
-            <h2 className="mt-2 px-0.5 text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+            <h2 className="mt-2 px-0.5 text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               Regional Locate on Map
             </h2>
             <div className="grid grid-cols-2 gap-2.5">
@@ -280,7 +334,10 @@ export function PackMenuView({
                     <div className="text-sm font-medium">{r.shortTitle}</div>
                     <div className="text-[11px] text-[var(--text-muted)]">Locate &amp; zoom</div>
                   </div>
-                  <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                  <span className="ml-2 flex shrink-0 items-center gap-2">
+                    <ModeStar packId={r.id} modeId="map-locate" modesMap={modesMap} />
+                    <ChevronRight className="h-4 w-4 text-[var(--text-dim)]" />
+                  </span>
                 </button>
               ))}
             </div>
@@ -327,7 +384,7 @@ export function PackMenuView({
                           <ModeIcon modeId={m.id} />
                         </div>
                         <div className="min-w-0">
-                          <div className="truncate text-[14px] font-semibold">{m.title}</div>
+                          <div className="truncate text-[14px] font-semibold tabular-nums">{m.title}</div>
                           <div className="truncate text-xs text-[var(--text-muted)] tabular-nums">
                             {statLine}
                           </div>
@@ -339,7 +396,7 @@ export function PackMenuView({
                             className={`h-4 w-4 ${
                               starred
                                 ? 'fill-[var(--star)] text-[var(--star)]'
-                                : 'text-[var(--text-dim)] opacity-45'
+                                : 'text-[var(--text-dim)]'
                             }`}
                             strokeWidth={1.75}
                           />
@@ -358,7 +415,7 @@ export function PackMenuView({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="btn-press flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--text-dim)] hover:text-[var(--error)]"
+                  className="btn-press flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--error)]"
                   style={{ border: '1px solid var(--border)' }}
                 >
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -382,7 +439,8 @@ export function PackMenuView({
           >
             <h3 className="text-base font-semibold">Reset {headerTitle} progress?</h3>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
-              This clears saved mode stars, streaks, and mastery stats for the {packCountries.length} countries in this pack.
+              This clears saved mode stars, streaks, and mastery stats for the{' '}
+              <span className="tabular-nums">{packCountries.length}</span> countries in this pack.
             </p>
             <div className="mt-4 flex gap-2.5">
               <button

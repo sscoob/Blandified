@@ -57,6 +57,10 @@ export interface CountryProgress {
   streak: number;
   lastSeen: number; // epoch ms
   weakWeight: number; // > 0 means it appears in Weak Spots deck
+  capitalsCorrect?: number; // per-track counters (backwards compatible)
+  capitalsWrong?: number;
+  mapCorrect?: number;
+  mapWrong?: number;
 }
 
 export interface ModeBest {

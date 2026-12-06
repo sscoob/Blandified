@@ -8,6 +8,7 @@
     "dev": "node scripts/sync-flags.mjs && vite",
     "typecheck": "tsc --noEmit",
     "build": "node scripts/generate-icons.mjs && node scripts/sync-flags.mjs && tsc --noEmit && vite build",
+    "test": "vitest run",
     "verify": "node scripts/verify.mjs",
     "smoke": "node scripts/smoke-test.mjs",
     "preview": "vite preview --host 127.0.0.1 --port 4173"
@@ -33,6 +34,7 @@
     "tailwindcss": "^4.1.8",
     "typescript": "^5.8.3",
     "vite": "^6.3.5",
-    "vite-plugin-pwa": "^1.0.0"
+    "vite-plugin-pwa": "^1.0.0",
+    "vitest": "^5.1.2"
   }
 }

@@ -17,7 +17,7 @@ import {
 } from 'lucide-react';
 import { COUNTRY_BY_CODE, flagUrl } from '../data/countries';
 import type { MapRegion } from '../lib/mapData';
-import { PACK_BY_ID } from '../lib/packs';
+import { evaluateStarEarned, getStarRequirementHint, PACK_BY_ID } from '../lib/packs';
 import { buildChoices, buildPrioritizedQueue } from '../lib/quiz';
 import { playSound } from '../lib/sound';
 import type {
@@ -41,7 +41,7 @@ interface QuizViewProps {
   onOpenSettings: () => void;
   onSwitchMode: (mode: ScoredModeId) => void;
   onToggleMapFlag: () => void;
-  onRecordAnswer: (code: string, correct: boolean) => void;
+  onRecordAnswer: (code: string, correct: boolean, modeId?: ScoredModeId) => void;
   onCompleteSession: (
     packId: PackId,
     modeId: ScoredModeId,
@@ -143,6 +143,8 @@ function QuizSession({
   const [flagsReadyFor, setFlagsReadyFor] = useState<string | null>(null);
   const questionKey = `${sessionId}:${questionIndex}:${modeId}`;
   const currentTarget = sessionPool[questionIndex % sessionPool.length];
+  const accuracy = answeredCount > 0 ? Math.round((score / answeredCount) * 100) : 0;
+  const starred = finished && evaluateStarEarned({ isBlitz, score, answeredCount, poolLength: sessionPool.length, accuracy, lives });
 
   const stopQuestion = useCallback(() => {
     answerLockedRef.current = true;
@@ -206,11 +208,6 @@ function QuizSession({
   useEffect(() => {
     if (!finished || sessionRecordedRef.current) return;
     sessionRecordedRef.current = true;
-    const total = Math.max(1, answeredCount);
-    const accuracy = Math.round((score / total) * 100);
-    const starred = isBlitz
-      ? score >= 15
-      : answeredCount >= Math.min(10, sessionPool.length) && accuracy >= 80 && lives > 0;
     onCompleteSession(packId, modeId, {
       score,
       total: answeredCount,
@@ -223,9 +220,8 @@ function QuizSession({
     finished,
     answeredCount,
     score,
-    isBlitz,
-    sessionPool.length,
-    lives,
+    accuracy,
+    starred,
     onCompleteSession,
     packId,
     modeId,
@@ -270,7 +266,7 @@ function QuizSession({
       const isCorrect = pickedCode === currentTarget.code;
       setSelectedCode(pickedCode);
       setAnsweredCount((n) => n + 1);
-      onRecordAnswer(currentTarget.code, isCorrect);
+      onRecordAnswer(currentTarget.code, isCorrect, modeId);
 
       if (isCorrect) {
         playSound('correct', settings.soundEnabled);
@@ -382,10 +378,6 @@ function QuizSession({
 
   // Round Summary Screen
   if (finished) {
-    const accuracy = answeredCount > 0 ? Math.round((score / answeredCount) * 100) : 0;
-    const starred = isBlitz
-      ? score >= 15
-      : answeredCount >= Math.min(10, sessionPool.length) && accuracy >= 80 && lives > 0;
     const missedCountries = missedCodes
       .map((code) => COUNTRY_BY_CODE.get(code))
       .filter((c): c is Country => Boolean(c));
@@ -411,7 +403,7 @@ function QuizSession({
             <div
               className={`flex h-12 w-12 items-center justify-center rounded-2xl ${
                 starred
-                  ? 'bg-[var(--star-soft)] text-[var(--star)]'
+                  ? 'bg-[var(--star-soft)] text-[color-mix(in_srgb,var(--star)_50%,var(--text))]'
                   : 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'
               }`}
             >
@@ -429,6 +421,11 @@ function QuizSession({
                 ? `${score} correct in 60 seconds`
                 : `${score} of ${answeredCount} correct`}
             </p>
+            {!starred && (
+              <p className="mt-2 text-xs text-[var(--text-muted)]">
+                {getStarRequirementHint({ isBlitz, poolLength: sessionPool.length })}
+              </p>
+            )}
 
             <div className="mt-5 grid w-full grid-cols-3 gap-2">
               <div className="rounded-xl bg-[var(--surface-subtle)] py-3">
@@ -449,7 +446,7 @@ function QuizSession({
           {missedCountries.length > 0 && (
             <section className="flex flex-col gap-2">
               <div className="flex items-center justify-between px-0.5">
-                <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+                <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
                   Missed ({missedCountries.length})
                 </h3>
                 <span className="text-[11px] text-[var(--text-muted)]">Added to Weak Spots</span>
@@ -529,8 +526,8 @@ function QuizSession({
     <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
       <div className="mx-auto flex h-full w-full max-w-xl flex-col px-4 safe-bottom">
         {/* Top Quiz Header */}
-        <header className="sticky-header -mx-4 flex shrink-0 items-center justify-between gap-2 px-4 pb-2 tabular-nums" data-quiz-score={score}>
-          <div className="flex items-center gap-2">
+        <header className="sticky-header -mx-4 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pb-2 tabular-nums" data-quiz-score={score}>
+          <div className="flex min-w-0 items-center gap-2">
             <button
               type="button"
               onClick={leaveQuiz}
@@ -563,25 +560,25 @@ function QuizSession({
           </div>
 
           {/* Center Progress / Streak */}
-          <div className="flex items-center gap-3 tabular-nums">
-            <span className="text-xs font-medium text-[var(--text-muted)]">
+          <div className="flex flex-col items-center gap-0.5 tabular-nums">
+            <span className="whitespace-nowrap text-xs font-medium text-[var(--text-muted)]">
               {isBlitz
                 ? `${score} pts`
                 : `${Math.min(questionIndex + 1, sessionPool.length)} / ${sessionPool.length}`}
             </span>
-            <span className={`inline-flex w-12 items-center justify-center gap-0.5 rounded-full bg-[var(--star-soft)] px-1.5 py-0.5 text-xs font-semibold text-[var(--star)] ${streak === 0 ? 'invisible' : ''}`}>
+            <span className={`inline-flex items-center justify-center gap-0.5 rounded-full bg-[var(--star-soft)] px-1.5 text-xs font-semibold text-[color-mix(in_srgb,var(--star)_50%,var(--text))] ${streak === 0 ? 'invisible' : ''}`}>
               <Flame className="h-3 w-3 fill-current" strokeWidth={2} />
               {streak}
             </span>
           </div>
 
           {/* Right: Lives or Blitz Timer + Settings */}
-          <div className="flex items-center gap-2">
+          <div className="flex min-w-0 items-center justify-self-end gap-2">
             {isBlitz ? (
               <div
                 className={`flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold tabular-nums ${
                   timeLeft <= 10
-                    ? 'bg-[var(--error-soft)] text-[var(--error)]'
+                    ? 'bg-[var(--error-soft)] text-[var(--error-text)]'
                     : 'bg-[var(--surface)] text-[var(--text)]'
                 }`}
                 style={{ border: '1px solid var(--border)' }}
@@ -590,17 +587,21 @@ function QuizSession({
                 <span className="min-w-[3ch]" data-quiz-time={timeLeft}>{timeLeft}s</span>
               </div>
             ) : (
-              <div className="flex items-center gap-1" aria-label={`${lives} lives left`}>
+              <div className="flex items-center gap-1" role="img" aria-label={`${lives} lives left`}>
                 {Array.from({ length: MAX_LIVES }).map((_, idx) => (
-                  <Heart
-                    key={idx}
-                    className={`h-4 w-4 transition-all duration-150 ${
-                      idx < lives || (lostHeart && idx === lives)
-                        ? 'fill-[var(--error)] text-[var(--error)]'
-                        : 'text-[var(--text-dim)] opacity-30'
-                    } ${lostHeart && idx === lives ? 'animate-heart-loss' : ''}`}
-                    strokeWidth={1.8}
-                  />
+                  <span key={idx} className="relative h-4 w-4 shrink-0" aria-hidden="true">
+                    <Heart
+                      className={`h-full w-full ${idx < lives ? 'fill-current text-[var(--error)]' : 'fill-none text-[var(--text-dim)]'}`}
+                      strokeWidth={1.8}
+                    />
+                    {lostHeart && idx === lives && (
+                      <Heart
+                        className="animate-heart-loss absolute inset-0 h-full w-full fill-current text-[var(--error)] opacity-0"
+                        style={{ animationFillMode: 'backwards' }}
+                        strokeWidth={1.8}
+                      />
+                    )}
+                  </span>
                 ))}
               </div>
             )}
@@ -634,8 +635,8 @@ function QuizSession({
         {/* CENTER STAGE (flex-1 min-h-0 guarantees zero-scroll fit on every iPhone size) */}
         <main className={`relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl flag-stage-vignette ${mapWrongCode ? 'animate-stage-error' : ''}`}>
           {lostHeart && (
-            <div role="status" className="pointer-events-none absolute bottom-2 left-1/2 z-10 flex -translate-x-1/2 items-center gap-1 whitespace-nowrap rounded-full border border-[var(--error)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--error-text)] tabular-nums">
-              <Heart className="h-3 w-3 fill-current" aria-hidden="true" />
+            <div role="status" className="pointer-events-none absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--error)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--error-text)] tabular-nums">
+              <Heart className="h-3 w-3 fill-current text-[var(--error)]" aria-hidden="true" />
               Incorrect -1
             </div>
           )}
@@ -682,9 +683,9 @@ function QuizSession({
               <div className="relative min-h-0 flex-1">
                 <MapView
                   region={activeMapRegion}
-                  resetKey={questionIndex}
+                  resetKey={`${sessionId}:${questionIndex}`}
                   mode="locate"
-                  activeCountries={allActiveCountries}
+                  activeCountries={packCountries}
                   highlightCode={mapHighlightCode}
                   highlightTone="success"
                   wrongCode={mapWrongCode}
@@ -693,12 +694,12 @@ function QuizSession({
                   className="h-full w-full"
                 />
                 {wrongMapLabel && (
-                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-[var(--error)] px-3 py-1 text-xs font-semibold text-white shadow-lg">
+                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--error)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--error-text)] shadow-lg">
                     That was {wrongMapLabel}
                   </div>
                 )}
                 {selectedCode === currentTarget.code && (
-                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-[var(--success)] px-3 py-1 text-xs font-semibold text-white shadow-lg">
+                  <div className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border border-[var(--success)] bg-[var(--surface)] px-3 py-1 text-xs font-semibold text-[var(--success-text)] shadow-lg">
                     Correct · {currentTarget.name}
                   </div>
                 )}
@@ -719,9 +720,9 @@ function QuizSession({
               </div>
               <MapView
                 region={currentTarget.continent}
-                resetKey={questionIndex}
+                resetKey={`${sessionId}:${questionIndex}`}
                 mode="identify"
-                activeCountries={allActiveCountries}
+                activeCountries={packCountries}
                 highlightCode={currentTarget.code}
                 highlightTone={selectedCode === null ? 'accent' : 'success'}
                 interactive
@@ -833,7 +834,7 @@ function QuizSession({
                   >
                     {isFlagChoices ? <Flag code={c.code} name={c.name} priority className="w-full max-w-[144px]" /> : label}
                     {(showCorrect || showWrong) && (
-                      <span aria-hidden="true" className={`absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-white ${showCorrect ? 'bg-[var(--success)]' : 'bg-[var(--error)]'}`}>
+                      <span aria-hidden="true" className={`absolute right-1.5 top-1/2 flex h-5 w-5 -translate-y-1/2 items-center justify-center rounded-full text-[var(--surface)] ${showCorrect ? 'bg-[var(--success-text)]' : 'bg-[var(--error-text)]'}`}>
                         {showCorrect ? <Check className="h-3.5 w-3.5" strokeWidth={2.8} /> : <X className="h-3.5 w-3.5" strokeWidth={2.8} />}
                       </span>
                     )}

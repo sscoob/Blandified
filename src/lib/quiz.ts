@@ -86,10 +86,13 @@ export function buildChoices(
   return shuffle(chosen);
 }
 
+export type AnswerTrack = 'flags' | 'capitals' | 'map';
+
 export function applyCountryResult(
   prev: CountryProgress | undefined,
   correct: boolean,
   now = Date.now(),
+  track: AnswerTrack = 'flags',
 ): CountryProgress {
   const base: CountryProgress = prev ?? {
     correct: 0,
@@ -99,23 +102,42 @@ export function applyCountryResult(
     weakWeight: 0,
   };
 
+  const capitalsCorrect = base.capitalsCorrect ?? 0;
+  const capitalsWrong = base.capitalsWrong ?? 0;
+  const mapCorrect = base.mapCorrect ?? 0;
+  const mapWrong = base.mapWrong ?? 0;
+
   if (correct) {
-    return {
+    const result: CountryProgress = {
       correct: base.correct + 1,
       wrong: base.wrong,
       streak: base.streak + 1,
       lastSeen: now,
       weakWeight: Math.max(0, base.weakWeight - 1),
+      capitalsCorrect,
+      capitalsWrong,
+      mapCorrect,
+      mapWrong,
     };
+    if (track === 'capitals') result.capitalsCorrect = capitalsCorrect + 1;
+    if (track === 'map') result.mapCorrect = mapCorrect + 1;
+    return result;
   }
 
-  return {
+  const result: CountryProgress = {
     correct: base.correct,
     wrong: base.wrong + 1,
     streak: 0,
     lastSeen: now,
     weakWeight: Math.min(6, base.weakWeight + 2),
+    capitalsCorrect,
+    capitalsWrong,
+    mapCorrect,
+    mapWrong,
   };
+  if (track === 'capitals') result.capitalsWrong = capitalsWrong + 1;
+  if (track === 'map') result.mapWrong = mapWrong + 1;
+  return result;
 }
 
 export function normalizeSearch(str: string): string {

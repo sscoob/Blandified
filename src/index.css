@@ -25,10 +25,18 @@
   --error-text: #fee2e2;
   --star: #f59e0b;
   --star-soft: rgba(245, 158, 11, 0.16);
-  --map-ocean: #0c0c10;
-  --map-land: #1f1f27;
-  --map-land-pack: #272732;
-  --map-stroke: #343442;
+  /* Crisp high-contrast dark cartography */
+  --map-ocean: #0a0f1a;
+  --map-land-dim: #131824;
+  --map-land-dim-stroke: #1e2636;
+  --map-land-playable: #2a3346;
+  --map-border-playable: #0a0f1a;
+  --map-highlight-stroke: #f8fafc;
+  --microstate-fill: #3b465e;
+  --microstate-stroke: #94a3b8;
+  --weak-banner-bg: linear-gradient(135deg, rgba(99, 102, 241, 0.15) 0%, rgba(19, 19, 23, 0.94) 72%);
+  --weak-banner-border: rgba(99, 102, 241, 0.34);
+  --weak-banner-shadow: inset 0 1px 0 0 rgba(129, 140, 248, 0.16), 0 8px 24px -12px rgba(99, 102, 241, 0.35);
   color-scheme: dark;
 }
 
@@ -40,8 +48,8 @@ html.light {
   --surface-subtle: #f3f3f7;
   --border: rgba(9, 9, 11, 0.08);
   --border-card: rgba(9, 9, 11, 0.1);
-  --border-strong: rgba(9, 9, 11, 0.15);
-  --flag-border: rgba(9, 9, 11, 0.13);
+  --border-strong: rgba(9, 9, 11, 0.16);
+  --flag-border: rgba(9, 9, 11, 0.14);
   --sheen: rgba(255, 255, 255, 0.7);
   --text: #09090b;
   --text-muted: #52525b;
@@ -57,10 +65,18 @@ html.light {
   --error-text: #7f1d1d;
   --star: #d97706;
   --star-soft: rgba(217, 119, 6, 0.14);
-  --map-ocean: #eef0f5;
-  --map-land: #d8dce6;
-  --map-land-pack: #c8cddb;
-  --map-stroke: #ffffff;
+  /* Crisp high-contrast light cartography */
+  --map-ocean: #dce7f3;
+  --map-land-dim: #cbd5e1;
+  --map-land-dim-stroke: #b8c4d4;
+  --map-land-playable: #ffffff;
+  --map-border-playable: #64748b;
+  --map-highlight-stroke: #0f172a;
+  --microstate-fill: #e2e8f0;
+  --microstate-stroke: #475569;
+  --weak-banner-bg: linear-gradient(135deg, rgba(79, 70, 229, 0.12) 0%, rgba(255, 255, 255, 0.96) 76%);
+  --weak-banner-border: rgba(79, 70, 229, 0.28);
+  --weak-banner-shadow: inset 0 1px 0 0 rgba(255, 255, 255, 0.8), 0 8px 20px -12px rgba(79, 70, 229, 0.24);
   color-scheme: light;
 }
 
@@ -129,6 +145,17 @@ a,
   padding-top: max(env(safe-area-inset-top, 0px), 10px);
 }
 
+.weak-spots-banner {
+  background: var(--weak-banner-bg);
+  border: 1px solid var(--weak-banner-border);
+  box-shadow: var(--weak-banner-shadow);
+  transition: transform 140ms cubic-bezier(0.2, 0.8, 0.2, 1), border-color 140ms ease;
+}
+
+.weak-spots-banner:active {
+  transform: scale(0.98);
+}
+
 .app-viewport {
   height: 100dvh;
   max-height: 100dvh;
@@ -185,6 +212,52 @@ html.light .flag-stage-vignette {
   transform: scale(0.98);
 }
 
+/* iOS-safe hardware-accelerated 3D flashcard flip */
+.flashcard-scene {
+  perspective: 1200px;
+  -webkit-perspective: 1200px;
+}
+
+.flashcard-inner {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  transform-style: preserve-3d;
+  -webkit-transform-style: preserve-3d;
+  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform;
+}
+
+.flashcard-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  position: absolute;
+  inset: 0;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-back {
+  transform: rotateY(180deg);
+}
+
+@keyframes flashcardEnter {
+  0% {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.flashcard-enter {
+  animation: flashcardEnter 190ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
 @keyframes wrongShake {
   0%, 100% {
     transform: translateX(0);
@@ -207,23 +280,30 @@ html.light .flag-stage-vignette {
   animation: wrongShake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
 }
 
+/* Transitions smoothly from red pop to clean empty outline (never lingering dim red) */
 @keyframes heartLoss {
   0% {
     transform: scale(1);
+    color: var(--error);
+    fill: var(--error);
     opacity: 1;
   }
-  30% {
+  32% {
     transform: scale(1.42);
+    color: var(--error);
+    fill: var(--error);
     opacity: 1;
   }
   100% {
     transform: scale(1);
-    opacity: 0.3;
+    color: var(--text-dim);
+    fill: transparent;
+    opacity: 0.34;
   }
 }
 
 .animate-heart-loss {
-  animation: heartLoss 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: heartLoss 380ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
 }
 
 @keyframes stageErrorFlash {
@@ -245,11 +325,11 @@ html.light .flag-stage-vignette {
     opacity: 0.9;
   }
   70% {
-    transform: scale(1.65);
+    transform: scale(1.75);
     opacity: 0;
   }
   100% {
-    transform: scale(1.65);
+    transform: scale(1.75);
     opacity: 0;
   }
 }
@@ -257,7 +337,7 @@ html.light .flag-stage-vignette {
 .microstate-pulse {
   transform-box: fill-box;
   transform-origin: center;
-  animation: pulseRing 1.9s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  animation: pulseRing 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -269,6 +349,9 @@ html.light .flag-stage-vignette {
   }
   .animate-heart-loss {
     animation: none;
+  }
+  .flashcard-inner {
+    transition: transform 120ms linear;
   }
 }
 

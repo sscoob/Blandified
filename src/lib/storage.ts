@@ -45,6 +45,10 @@ export function sanitizePersistedData(raw: unknown): PersistedData {
   if (isRecord(raw.countries)) {
     for (const [code, entry] of Object.entries(raw.countries)) {
       if (!/^[a-z]{2}$/.test(code) || !isRecord(entry)) continue;
+      const capitalsCorrect = asNonNegInt(entry.capitalsCorrect);
+      const capitalsWrong = asNonNegInt(entry.capitalsWrong);
+      const mapCorrect = asNonNegInt(entry.mapCorrect);
+      const mapWrong = asNonNegInt(entry.mapWrong);
       const parsed: CountryProgress = {
         correct: asNonNegInt(entry.correct),
         wrong: asNonNegInt(entry.wrong),
@@ -52,6 +56,19 @@ export function sanitizePersistedData(raw: unknown): PersistedData {
         lastSeen: asNonNegInt(entry.lastSeen),
         weakWeight: asNonNegInt(entry.weakWeight),
       };
+      // Only carry track counters when present so legacy backups keep their exact shape
+      if (entry.capitalsCorrect !== undefined && capitalsCorrect > 0) {
+        parsed.capitalsCorrect = capitalsCorrect;
+      }
+      if (entry.capitalsWrong !== undefined && capitalsWrong > 0) {
+        parsed.capitalsWrong = capitalsWrong;
+      }
+      if (entry.mapCorrect !== undefined && mapCorrect > 0) {
+        parsed.mapCorrect = mapCorrect;
+      }
+      if (entry.mapWrong !== undefined && mapWrong > 0) {
+        parsed.mapWrong = mapWrong;
+      }
       clean.countries[code] = parsed;
     }
   }

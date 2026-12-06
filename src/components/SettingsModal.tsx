@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+﻿import { useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -49,7 +49,7 @@ function ToggleRow({
       className="flex w-full items-center justify-between gap-3 py-3 text-left"
     >
       <div>
-        <div className="text-sm font-medium">{title}</div>
+        <div className="text-sm font-medium text-[var(--text)]">{title}</div>
         <div className="text-xs text-[var(--text-muted)]">{subtitle}</div>
       </div>
       <span
@@ -107,8 +107,16 @@ export function SettingsModal({
         kind: 'ok',
         text: `Imported progress (${Object.keys(imported.countries).length} countries).`,
       });
-    } catch {
-      setStatusMsg({ kind: 'err', text: 'Invalid JSON backup file.' });
+    } catch (err) {
+      const isJsonError =
+        err instanceof SyntaxError ||
+        (err instanceof Error && err.message.toLowerCase().includes('json'));
+      setStatusMsg({
+        kind: 'err',
+        text: isJsonError
+          ? "That file doesn't look like a valid Atlas backup (bad JSON)."
+          : "Could not read the backup file. Make sure it's an Atlas JSON export.",
+      });
     }
   };
 
@@ -118,11 +126,16 @@ export function SettingsModal({
     try {
       const { gistId } = await syncPushGist(data, settings.gistToken, settings.gistId);
       onUpdateSettings({ gistId, lastGistSync: Date.now() });
-      setStatusMsg({ kind: 'ok', text: `Backed up to private Gist (${gistId.slice(0, 8)}…).` });
+      setStatusMsg({ kind: 'ok', text: `Backed up to private Gist (${gistId.slice(0, 8)}...).` });
     } catch (err) {
       setStatusMsg({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Gist backup failed.',
+        text:
+          err instanceof TypeError
+            ? 'No network connection. Check your internet and try again.'
+            : err instanceof Error
+              ? err.message
+              : 'Gist backup failed. Try again.',
       });
     } finally {
       setSyncing(false);
@@ -140,7 +153,12 @@ export function SettingsModal({
     } catch (err) {
       setStatusMsg({
         kind: 'err',
-        text: err instanceof Error ? err.message : 'Gist restore failed.',
+        text:
+          err instanceof TypeError
+            ? 'No network connection. Check your internet and try again.'
+            : err instanceof Error
+              ? err.message
+              : 'Gist restore failed. Try again.',
       });
     } finally {
       setSyncing(false);
@@ -156,7 +174,6 @@ export function SettingsModal({
         className="surface-static flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
-        {/* Frosted Sticky Header */}
         <div
           className="flex shrink-0 items-center justify-between px-5 py-4 backdrop-blur-xl"
           style={{
@@ -164,7 +181,7 @@ export function SettingsModal({
             borderBottom: '1px solid var(--border)',
           }}
         >
-          <h2 className="text-base font-semibold">Settings</h2>
+          <h2 className="text-base font-semibold text-[var(--text)]">Settings</h2>
           <button
             type="button"
             onClick={onClose}
@@ -175,9 +192,7 @@ export function SettingsModal({
           </button>
         </div>
 
-        {/* Scrollable Content */}
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4 safe-bottom">
-          {/* Appearance */}
           <section className="flex flex-col gap-2">
             <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
               Appearance
@@ -189,7 +204,7 @@ export function SettingsModal({
                 className={`btn-press flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium ${
                   settings.theme === 'dark'
                     ? 'bg-[var(--accent)] text-white'
-                    : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
+                    : 'bg-[var(--surface-subtle)] text-[var(--text)]'
                 }`}
               >
                 <Moon className="h-4 w-4" strokeWidth={1.8} />
@@ -201,7 +216,7 @@ export function SettingsModal({
                 className={`btn-press flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium ${
                   settings.theme === 'light'
                     ? 'bg-[var(--accent)] text-white'
-                    : 'bg-[var(--surface-subtle)] text-[var(--text-muted)]'
+                    : 'bg-[var(--surface-subtle)] text-[var(--text)]'
                 }`}
               >
                 <Sun className="h-4 w-4" strokeWidth={1.8} />
@@ -210,7 +225,6 @@ export function SettingsModal({
             </div>
           </section>
 
-          {/* Preferences */}
           <section className="divide-y divide-[var(--border)]">
             <ToggleRow
               title="Include Territories (+35)"
@@ -236,7 +250,6 @@ export function SettingsModal({
             />
           </section>
 
-          {/* Storage & Backups */}
           <section className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
               <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
@@ -280,7 +293,6 @@ export function SettingsModal({
               />
             </div>
 
-            {/* Optional Private GitHub Gist Sync */}
             <div
               className="rounded-2xl bg-[var(--surface-subtle)] p-3.5"
               style={{ border: '1px solid var(--border-card)' }}
@@ -291,7 +303,9 @@ export function SettingsModal({
                 className="flex w-full items-center justify-between text-left"
               >
                 <div>
-                  <div className="text-xs font-semibold">Private GitHub Gist Sync (Optional)</div>
+                  <div className="text-xs font-semibold text-[var(--text)]">
+                    Private GitHub Gist Sync (Optional)
+                  </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
                     Sync across devices with a GitHub token (gist scope)
                   </div>
@@ -350,6 +364,8 @@ export function SettingsModal({
 
             {statusMsg && (
               <div
+                role="status"
+                aria-live="polite"
                 className="rounded-xl px-3 py-2 text-xs font-medium"
                 style={{
                   backgroundColor:
@@ -362,7 +378,6 @@ export function SettingsModal({
             )}
           </section>
 
-          {/* Reset All Progress */}
           <section className="pt-1">
             {!confirmResetAll ? (
               <button
@@ -390,6 +405,7 @@ export function SettingsModal({
                     type="button"
                     onClick={() => setConfirmResetAll(false)}
                     className="btn-press flex-1 rounded-xl bg-[var(--surface)] py-2 text-xs font-medium text-[var(--text)]"
+                    style={{ border: '1px solid var(--border-card)' }}
                   >
                     Cancel
                   </button>

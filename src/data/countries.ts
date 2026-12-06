@@ -5,10 +5,12 @@ import type { Country } from '../types';
  * - 195 core sovereign countries (193 UN member states + Vatican City + Palestine)
  *   split evenly across Difficulty 1 (65), Difficulty 2 (65), and Difficulty 3 (65).
  * - 35 widely recognized territories/dependencies (toggled in Settings, default OFF).
+ * - `isMicrostate` is reserved strictly for nations whose polygon in world-atlas 50m is
+ *   missing or genuinely too small / scattered across ocean to tap reliably at regional zoom.
  */
 export const ALL_COUNTRIES: readonly Country[] = [
   // =========================================================================
-  // EUROPE (44 sovereign countries)
+  // EUROPE (44 sovereign countries — 6 true microstates: ad, li, mt, mc, sm, va)
   // =========================================================================
   { code: 'al', numericCode: '008', name: 'Albania', capital: 'Tirana', continent: 'Europe', difficulty: 2, lat: 41.15, lng: 20.17, isMicrostate: false, isTerritory: false },
   { code: 'ad', numericCode: '020', name: 'Andorra', capital: 'Andorra la Vella', continent: 'Europe', difficulty: 3, lat: 42.55, lng: 1.60, isMicrostate: true, isTerritory: false },
@@ -32,7 +34,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'lv', numericCode: '428', name: 'Latvia', capital: 'Riga', continent: 'Europe', difficulty: 2, lat: 56.88, lng: 24.60, isMicrostate: false, isTerritory: false },
   { code: 'li', numericCode: '438', name: 'Liechtenstein', capital: 'Vaduz', continent: 'Europe', difficulty: 3, lat: 47.17, lng: 9.56, isMicrostate: true, isTerritory: false },
   { code: 'lt', numericCode: '440', name: 'Lithuania', capital: 'Vilnius', continent: 'Europe', difficulty: 2, lat: 55.17, lng: 23.88, isMicrostate: false, isTerritory: false },
-  { code: 'lu', numericCode: '442', name: 'Luxembourg', capital: 'Luxembourg', continent: 'Europe', difficulty: 2, lat: 49.82, lng: 6.13, isMicrostate: true, isTerritory: false },
+  { code: 'lu', numericCode: '442', name: 'Luxembourg', capital: 'Luxembourg', continent: 'Europe', difficulty: 2, lat: 49.82, lng: 6.13, isMicrostate: false, isTerritory: false },
   { code: 'mt', numericCode: '470', name: 'Malta', capital: 'Valletta', continent: 'Europe', difficulty: 3, lat: 35.94, lng: 14.38, isMicrostate: true, isTerritory: false },
   { code: 'md', numericCode: '498', name: 'Moldova', capital: 'Chișinău', continent: 'Europe', difficulty: 3, lat: 47.41, lng: 28.37, isMicrostate: false, isTerritory: false, aliases: ['Chisinau'] },
   { code: 'mc', numericCode: '492', name: 'Monaco', capital: 'Monaco', continent: 'Europe', difficulty: 3, lat: 43.74, lng: 7.42, isMicrostate: true, isTerritory: false },
@@ -56,7 +58,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'va', numericCode: '336', name: 'Vatican City', capital: 'Vatican City', continent: 'Europe', difficulty: 2, lat: 41.90, lng: 12.45, isMicrostate: true, isTerritory: false, aliases: ['Holy See'] },
 
   // =========================================================================
-  // ASIA (48 sovereign countries)
+  // ASIA (48 sovereign countries — 4 microstates: bh, bn, mv, sg)
   // =========================================================================
   { code: 'af', numericCode: '004', name: 'Afghanistan', capital: 'Kabul', continent: 'Asia', difficulty: 2, lat: 33.94, lng: 67.71, isMicrostate: false, isTerritory: false },
   { code: 'am', numericCode: '051', name: 'Armenia', capital: 'Yerevan', continent: 'Asia', difficulty: 2, lat: 40.07, lng: 45.04, isMicrostate: false, isTerritory: false },
@@ -67,7 +69,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'bn', numericCode: '096', name: 'Brunei', capital: 'Bandar Seri Begawan', continent: 'Asia', difficulty: 3, lat: 4.54, lng: 114.73, isMicrostate: true, isTerritory: false },
   { code: 'kh', numericCode: '116', name: 'Cambodia', capital: 'Phnom Penh', continent: 'Asia', difficulty: 2, lat: 12.57, lng: 104.99, isMicrostate: false, isTerritory: false },
   { code: 'cn', numericCode: '156', name: 'China', capital: 'Beijing', continent: 'Asia', difficulty: 1, lat: 35.86, lng: 104.20, isMicrostate: false, isTerritory: false },
-  { code: 'cy', numericCode: '196', name: 'Cyprus', capital: 'Nicosia', continent: 'Asia', difficulty: 2, lat: 35.13, lng: 33.43, isMicrostate: true, isTerritory: false },
+  { code: 'cy', numericCode: '196', name: 'Cyprus', capital: 'Nicosia', continent: 'Asia', difficulty: 2, lat: 35.13, lng: 33.43, isMicrostate: false, isTerritory: false },
   { code: 'ge', numericCode: '268', name: 'Georgia', capital: 'Tbilisi', continent: 'Asia', difficulty: 2, lat: 42.32, lng: 43.36, isMicrostate: false, isTerritory: false },
   { code: 'in', numericCode: '356', name: 'India', capital: 'New Delhi', continent: 'Asia', difficulty: 1, lat: 20.59, lng: 78.96, isMicrostate: false, isTerritory: false },
   { code: 'id', numericCode: '360', name: 'Indonesia', capital: 'Jakarta', continent: 'Asia', difficulty: 1, lat: -0.79, lng: 113.92, isMicrostate: false, isTerritory: false, aliases: ['Nusantara'] },
@@ -77,10 +79,10 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'jp', numericCode: '392', name: 'Japan', capital: 'Tokyo', continent: 'Asia', difficulty: 1, lat: 36.20, lng: 138.25, isMicrostate: false, isTerritory: false },
   { code: 'jo', numericCode: '400', name: 'Jordan', capital: 'Amman', continent: 'Asia', difficulty: 2, lat: 30.59, lng: 36.24, isMicrostate: false, isTerritory: false },
   { code: 'kz', numericCode: '398', name: 'Kazakhstan', capital: 'Astana', continent: 'Asia', difficulty: 2, lat: 48.02, lng: 66.92, isMicrostate: false, isTerritory: false },
-  { code: 'kw', numericCode: '414', name: 'Kuwait', capital: 'Kuwait City', continent: 'Asia', difficulty: 2, lat: 29.31, lng: 47.48, isMicrostate: true, isTerritory: false },
+  { code: 'kw', numericCode: '414', name: 'Kuwait', capital: 'Kuwait City', continent: 'Asia', difficulty: 2, lat: 29.31, lng: 47.48, isMicrostate: false, isTerritory: false },
   { code: 'kg', numericCode: '417', name: 'Kyrgyzstan', capital: 'Bishkek', continent: 'Asia', difficulty: 3, lat: 41.20, lng: 74.77, isMicrostate: false, isTerritory: false },
   { code: 'la', numericCode: '418', name: 'Laos', capital: 'Vientiane', continent: 'Asia', difficulty: 2, lat: 19.86, lng: 102.50, isMicrostate: false, isTerritory: false },
-  { code: 'lb', numericCode: '422', name: 'Lebanon', capital: 'Beirut', continent: 'Asia', difficulty: 2, lat: 33.85, lng: 35.86, isMicrostate: true, isTerritory: false },
+  { code: 'lb', numericCode: '422', name: 'Lebanon', capital: 'Beirut', continent: 'Asia', difficulty: 2, lat: 33.85, lng: 35.86, isMicrostate: false, isTerritory: false },
   { code: 'my', numericCode: '458', name: 'Malaysia', capital: 'Kuala Lumpur', continent: 'Asia', difficulty: 1, lat: 4.21, lng: 101.98, isMicrostate: false, isTerritory: false },
   { code: 'mv', numericCode: '462', name: 'Maldives', capital: 'Malé', continent: 'Asia', difficulty: 3, lat: 3.20, lng: 73.22, isMicrostate: true, isTerritory: false, aliases: ['Male'] },
   { code: 'mn', numericCode: '496', name: 'Mongolia', capital: 'Ulaanbaatar', continent: 'Asia', difficulty: 2, lat: 46.86, lng: 103.85, isMicrostate: false, isTerritory: false },
@@ -89,9 +91,9 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'kp', numericCode: '408', name: 'North Korea', capital: 'Pyongyang', continent: 'Asia', difficulty: 1, lat: 40.34, lng: 127.51, isMicrostate: false, isTerritory: false },
   { code: 'om', numericCode: '512', name: 'Oman', capital: 'Muscat', continent: 'Asia', difficulty: 2, lat: 21.51, lng: 55.92, isMicrostate: false, isTerritory: false },
   { code: 'pk', numericCode: '586', name: 'Pakistan', capital: 'Islamabad', continent: 'Asia', difficulty: 1, lat: 30.38, lng: 69.35, isMicrostate: false, isTerritory: false },
-  { code: 'ps', numericCode: '275', name: 'Palestine', capital: 'East Jerusalem', continent: 'Asia', difficulty: 2, lat: 31.95, lng: 35.23, isMicrostate: true, isTerritory: false, aliases: ['Ramallah'] },
+  { code: 'ps', numericCode: '275', name: 'Palestine', capital: 'East Jerusalem', continent: 'Asia', difficulty: 2, lat: 31.95, lng: 35.23, isMicrostate: false, isTerritory: false, aliases: ['Ramallah'] },
   { code: 'ph', numericCode: '608', name: 'Philippines', capital: 'Manila', continent: 'Asia', difficulty: 1, lat: 12.88, lng: 121.77, isMicrostate: false, isTerritory: false },
-  { code: 'qa', numericCode: '634', name: 'Qatar', capital: 'Doha', continent: 'Asia', difficulty: 1, lat: 25.35, lng: 51.18, isMicrostate: true, isTerritory: false },
+  { code: 'qa', numericCode: '634', name: 'Qatar', capital: 'Doha', continent: 'Asia', difficulty: 1, lat: 25.35, lng: 51.18, isMicrostate: false, isTerritory: false },
   { code: 'sa', numericCode: '682', name: 'Saudi Arabia', capital: 'Riyadh', continent: 'Asia', difficulty: 1, lat: 23.89, lng: 45.08, isMicrostate: false, isTerritory: false },
   { code: 'sg', numericCode: '702', name: 'Singapore', capital: 'Singapore', continent: 'Asia', difficulty: 1, lat: 1.35, lng: 103.82, isMicrostate: true, isTerritory: false },
   { code: 'kr', numericCode: '410', name: 'South Korea', capital: 'Seoul', continent: 'Asia', difficulty: 1, lat: 35.91, lng: 127.77, isMicrostate: false, isTerritory: false },
@@ -99,7 +101,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'sy', numericCode: '760', name: 'Syria', capital: 'Damascus', continent: 'Asia', difficulty: 2, lat: 34.80, lng: 39.00, isMicrostate: false, isTerritory: false },
   { code: 'tj', numericCode: '762', name: 'Tajikistan', capital: 'Dushanbe', continent: 'Asia', difficulty: 3, lat: 38.86, lng: 71.28, isMicrostate: false, isTerritory: false },
   { code: 'th', numericCode: '764', name: 'Thailand', capital: 'Bangkok', continent: 'Asia', difficulty: 1, lat: 15.87, lng: 100.99, isMicrostate: false, isTerritory: false },
-  { code: 'tl', numericCode: '626', name: 'Timor-Leste', capital: 'Dili', continent: 'Asia', difficulty: 3, lat: -8.87, lng: 125.73, isMicrostate: true, isTerritory: false, aliases: ['East Timor'] },
+  { code: 'tl', numericCode: '626', name: 'Timor-Leste', capital: 'Dili', continent: 'Asia', difficulty: 3, lat: -8.87, lng: 125.73, isMicrostate: false, isTerritory: false, aliases: ['East Timor'] },
   { code: 'tr', numericCode: '792', name: 'Türkiye', capital: 'Ankara', continent: 'Asia', difficulty: 1, lat: 38.96, lng: 35.24, isMicrostate: false, isTerritory: false, aliases: ['Turkey'] },
   { code: 'tm', numericCode: '795', name: 'Turkmenistan', capital: 'Ashgabat', continent: 'Asia', difficulty: 3, lat: 38.97, lng: 59.56, isMicrostate: false, isTerritory: false },
   { code: 'ae', numericCode: '784', name: 'United Arab Emirates', capital: 'Abu Dhabi', continent: 'Asia', difficulty: 1, lat: 23.42, lng: 53.85, isMicrostate: false, isTerritory: false, aliases: ['UAE', 'Dubai'] },
@@ -108,7 +110,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'ye', numericCode: '887', name: 'Yemen', capital: "Sana'a", continent: 'Asia', difficulty: 2, lat: 15.55, lng: 48.52, isMicrostate: false, isTerritory: false },
 
   // =========================================================================
-  // AFRICA (54 sovereign countries)
+  // AFRICA (54 sovereign countries — 5 island microstates: cv, km, mu, st, sc)
   // =========================================================================
   { code: 'dz', numericCode: '012', name: 'Algeria', capital: 'Algiers', continent: 'Africa', difficulty: 1, lat: 28.03, lng: 1.66, isMicrostate: false, isTerritory: false },
   { code: 'ao', numericCode: '024', name: 'Angola', capital: 'Luanda', continent: 'Africa', difficulty: 2, lat: -11.20, lng: 17.87, isMicrostate: false, isTerritory: false },
@@ -124,19 +126,19 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'cg', numericCode: '178', name: 'Republic of the Congo', capital: 'Brazzaville', continent: 'Africa', difficulty: 3, lat: -0.23, lng: 15.83, isMicrostate: false, isTerritory: false, aliases: ['Congo-Brazzaville'] },
   { code: 'cd', numericCode: '180', name: 'DR Congo', capital: 'Kinshasa', continent: 'Africa', difficulty: 2, lat: -4.04, lng: 21.76, isMicrostate: false, isTerritory: false, aliases: ['DRC', 'Democratic Republic of the Congo'] },
   { code: 'ci', numericCode: '384', name: "Côte d'Ivoire", capital: 'Yamoussoukro', continent: 'Africa', difficulty: 2, lat: 7.54, lng: -5.55, isMicrostate: false, isTerritory: false, aliases: ['Ivory Coast'] },
-  { code: 'dj', numericCode: '262', name: 'Djibouti', capital: 'Djibouti', continent: 'Africa', difficulty: 3, lat: 11.83, lng: 42.59, isMicrostate: true, isTerritory: false },
+  { code: 'dj', numericCode: '262', name: 'Djibouti', capital: 'Djibouti', continent: 'Africa', difficulty: 3, lat: 11.83, lng: 42.59, isMicrostate: false, isTerritory: false },
   { code: 'eg', numericCode: '818', name: 'Egypt', capital: 'Cairo', continent: 'Africa', difficulty: 1, lat: 26.82, lng: 30.80, isMicrostate: false, isTerritory: false },
   { code: 'gq', numericCode: '226', name: 'Equatorial Guinea', capital: 'Malabo', continent: 'Africa', difficulty: 3, lat: 1.65, lng: 10.27, isMicrostate: false, isTerritory: false },
   { code: 'er', numericCode: '232', name: 'Eritrea', capital: 'Asmara', continent: 'Africa', difficulty: 3, lat: 15.18, lng: 39.78, isMicrostate: false, isTerritory: false },
-  { code: 'sz', numericCode: '748', name: 'Eswatini', capital: 'Mbabane', continent: 'Africa', difficulty: 3, lat: -26.52, lng: 31.47, isMicrostate: true, isTerritory: false, aliases: ['Swaziland'] },
+  { code: 'sz', numericCode: '748', name: 'Eswatini', capital: 'Mbabane', continent: 'Africa', difficulty: 3, lat: -26.52, lng: 31.47, isMicrostate: false, isTerritory: false, aliases: ['Swaziland'] },
   { code: 'et', numericCode: '231', name: 'Ethiopia', capital: 'Addis Ababa', continent: 'Africa', difficulty: 1, lat: 9.15, lng: 40.49, isMicrostate: false, isTerritory: false },
   { code: 'ga', numericCode: '266', name: 'Gabon', capital: 'Libreville', continent: 'Africa', difficulty: 3, lat: -0.80, lng: 11.61, isMicrostate: false, isTerritory: false },
-  { code: 'gm', numericCode: '270', name: 'Gambia', capital: 'Banjul', continent: 'Africa', difficulty: 3, lat: 13.44, lng: -15.31, isMicrostate: true, isTerritory: false, aliases: ['The Gambia'] },
+  { code: 'gm', numericCode: '270', name: 'Gambia', capital: 'Banjul', continent: 'Africa', difficulty: 3, lat: 13.44, lng: -15.31, isMicrostate: false, isTerritory: false, aliases: ['The Gambia'] },
   { code: 'gh', numericCode: '288', name: 'Ghana', capital: 'Accra', continent: 'Africa', difficulty: 2, lat: 7.95, lng: -1.02, isMicrostate: false, isTerritory: false },
   { code: 'gn', numericCode: '324', name: 'Guinea', capital: 'Conakry', continent: 'Africa', difficulty: 3, lat: 9.95, lng: -9.70, isMicrostate: false, isTerritory: false },
   { code: 'gw', numericCode: '624', name: 'Guinea-Bissau', capital: 'Bissau', continent: 'Africa', difficulty: 3, lat: 11.80, lng: -15.18, isMicrostate: false, isTerritory: false },
   { code: 'ke', numericCode: '404', name: 'Kenya', capital: 'Nairobi', continent: 'Africa', difficulty: 1, lat: -0.02, lng: 37.91, isMicrostate: false, isTerritory: false },
-  { code: 'ls', numericCode: '426', name: 'Lesotho', capital: 'Maseru', continent: 'Africa', difficulty: 3, lat: -29.61, lng: 28.23, isMicrostate: true, isTerritory: false },
+  { code: 'ls', numericCode: '426', name: 'Lesotho', capital: 'Maseru', continent: 'Africa', difficulty: 3, lat: -29.61, lng: 28.23, isMicrostate: false, isTerritory: false },
   { code: 'lr', numericCode: '430', name: 'Liberia', capital: 'Monrovia', continent: 'Africa', difficulty: 3, lat: 6.43, lng: -9.43, isMicrostate: false, isTerritory: false },
   { code: 'ly', numericCode: '434', name: 'Libya', capital: 'Tripoli', continent: 'Africa', difficulty: 2, lat: 26.34, lng: 17.23, isMicrostate: false, isTerritory: false },
   { code: 'mg', numericCode: '450', name: 'Madagascar', capital: 'Antananarivo', continent: 'Africa', difficulty: 2, lat: -18.77, lng: 46.87, isMicrostate: false, isTerritory: false },
@@ -149,7 +151,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'na', numericCode: '516', name: 'Namibia', capital: 'Windhoek', continent: 'Africa', difficulty: 3, lat: -22.96, lng: 18.49, isMicrostate: false, isTerritory: false },
   { code: 'ne', numericCode: '562', name: 'Niger', capital: 'Niamey', continent: 'Africa', difficulty: 3, lat: 17.61, lng: 8.08, isMicrostate: false, isTerritory: false },
   { code: 'ng', numericCode: '566', name: 'Nigeria', capital: 'Abuja', continent: 'Africa', difficulty: 1, lat: 9.08, lng: 8.68, isMicrostate: false, isTerritory: false },
-  { code: 'rw', numericCode: '646', name: 'Rwanda', capital: 'Kigali', continent: 'Africa', difficulty: 2, lat: -1.94, lng: 29.87, isMicrostate: true, isTerritory: false },
+  { code: 'rw', numericCode: '646', name: 'Rwanda', capital: 'Kigali', continent: 'Africa', difficulty: 2, lat: -1.94, lng: 29.87, isMicrostate: false, isTerritory: false },
   { code: 'st', numericCode: '678', name: 'São Tomé and Príncipe', capital: 'São Tomé', continent: 'Africa', difficulty: 3, lat: 0.19, lng: 6.61, isMicrostate: true, isTerritory: false, aliases: ['Sao Tome'] },
   { code: 'sn', numericCode: '686', name: 'Senegal', capital: 'Dakar', continent: 'Africa', difficulty: 2, lat: 14.50, lng: -14.45, isMicrostate: false, isTerritory: false },
   { code: 'sc', numericCode: '690', name: 'Seychelles', capital: 'Victoria', continent: 'Africa', difficulty: 3, lat: -4.68, lng: 55.49, isMicrostate: true, isTerritory: false },
@@ -166,7 +168,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'zw', numericCode: '716', name: 'Zimbabwe', capital: 'Harare', continent: 'Africa', difficulty: 2, lat: -19.02, lng: 29.15, isMicrostate: false, isTerritory: false },
 
   // =========================================================================
-  // NORTH AMERICA (23 sovereign countries)
+  // NORTH AMERICA (23 sovereign countries — 8 Caribbean microstates)
   // =========================================================================
   { code: 'ag', numericCode: '028', name: 'Antigua and Barbuda', capital: "St. John's", continent: 'North America', difficulty: 3, lat: 17.06, lng: -61.80, isMicrostate: true, isTerritory: false },
   { code: 'bs', numericCode: '044', name: 'Bahamas', capital: 'Nassau', continent: 'North America', difficulty: 2, lat: 25.03, lng: -77.40, isMicrostate: true, isTerritory: false },
@@ -182,7 +184,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'gt', numericCode: '320', name: 'Guatemala', capital: 'Guatemala City', continent: 'North America', difficulty: 2, lat: 15.78, lng: -90.23, isMicrostate: false, isTerritory: false },
   { code: 'ht', numericCode: '332', name: 'Haiti', capital: 'Port-au-Prince', continent: 'North America', difficulty: 2, lat: 18.97, lng: -72.29, isMicrostate: false, isTerritory: false },
   { code: 'hn', numericCode: '340', name: 'Honduras', capital: 'Tegucigalpa', continent: 'North America', difficulty: 2, lat: 15.20, lng: -86.24, isMicrostate: false, isTerritory: false },
-  { code: 'jm', numericCode: '388', name: 'Jamaica', capital: 'Kingston', continent: 'North America', difficulty: 1, lat: 18.11, lng: -77.30, isMicrostate: true, isTerritory: false },
+  { code: 'jm', numericCode: '388', name: 'Jamaica', capital: 'Kingston', continent: 'North America', difficulty: 1, lat: 18.11, lng: -77.30, isMicrostate: false, isTerritory: false },
   { code: 'mx', numericCode: '484', name: 'Mexico', capital: 'Mexico City', continent: 'North America', difficulty: 1, lat: 23.63, lng: -102.55, isMicrostate: false, isTerritory: false },
   { code: 'ni', numericCode: '558', name: 'Nicaragua', capital: 'Managua', continent: 'North America', difficulty: 2, lat: 12.87, lng: -85.21, isMicrostate: false, isTerritory: false },
   { code: 'pa', numericCode: '591', name: 'Panama', capital: 'Panama City', continent: 'North America', difficulty: 1, lat: 8.54, lng: -80.78, isMicrostate: false, isTerritory: false },
@@ -209,10 +211,10 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 've', numericCode: '862', name: 'Venezuela', capital: 'Caracas', continent: 'South America', difficulty: 1, lat: 6.42, lng: -66.59, isMicrostate: false, isTerritory: false },
 
   // =========================================================================
-  // OCEANIA (14 sovereign countries)
+  // OCEANIA (14 sovereign countries — 9 tiny/scattered Pacific island microstates)
   // =========================================================================
   { code: 'au', numericCode: '036', name: 'Australia', capital: 'Canberra', continent: 'Oceania', difficulty: 1, lat: -25.27, lng: 133.78, isMicrostate: false, isTerritory: false },
-  { code: 'fj', numericCode: '242', name: 'Fiji', capital: 'Suva', continent: 'Oceania', difficulty: 2, lat: -17.71, lng: 178.07, isMicrostate: true, isTerritory: false },
+  { code: 'fj', numericCode: '242', name: 'Fiji', capital: 'Suva', continent: 'Oceania', difficulty: 2, lat: -17.71, lng: 178.07, isMicrostate: false, isTerritory: false },
   { code: 'ki', numericCode: '296', name: 'Kiribati', capital: 'Tarawa', continent: 'Oceania', difficulty: 3, lat: 1.45, lng: 173.00, isMicrostate: true, isTerritory: false },
   { code: 'mh', numericCode: '584', name: 'Marshall Islands', capital: 'Majuro', continent: 'Oceania', difficulty: 3, lat: 7.13, lng: 171.18, isMicrostate: true, isTerritory: false },
   { code: 'fm', numericCode: '583', name: 'Micronesia', capital: 'Palikir', continent: 'Oceania', difficulty: 3, lat: 6.89, lng: 158.16, isMicrostate: true, isTerritory: false, aliases: ['Federated States of Micronesia'] },
@@ -221,7 +223,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'pw', numericCode: '585', name: 'Palau', capital: 'Ngerulmud', continent: 'Oceania', difficulty: 3, lat: 7.51, lng: 134.58, isMicrostate: true, isTerritory: false },
   { code: 'pg', numericCode: '598', name: 'Papua New Guinea', capital: 'Port Moresby', continent: 'Oceania', difficulty: 3, lat: -6.31, lng: 143.96, isMicrostate: false, isTerritory: false },
   { code: 'ws', numericCode: '882', name: 'Samoa', capital: 'Apia', continent: 'Oceania', difficulty: 3, lat: -13.76, lng: -172.10, isMicrostate: true, isTerritory: false },
-  { code: 'sb', numericCode: '090', name: 'Solomon Islands', capital: 'Honiara', continent: 'Oceania', difficulty: 3, lat: -9.65, lng: 160.16, isMicrostate: true, isTerritory: false },
+  { code: 'sb', numericCode: '090', name: 'Solomon Islands', capital: 'Honiara', continent: 'Oceania', difficulty: 3, lat: -9.65, lng: 160.16, isMicrostate: false, isTerritory: false },
   { code: 'to', numericCode: '776', name: 'Tonga', capital: "Nuku'alofa", continent: 'Oceania', difficulty: 3, lat: -21.18, lng: -175.20, isMicrostate: true, isTerritory: false },
   { code: 'tv', numericCode: '798', name: 'Tuvalu', capital: 'Funafuti', continent: 'Oceania', difficulty: 3, lat: -8.52, lng: 179.20, isMicrostate: true, isTerritory: false },
   { code: 'vu', numericCode: '548', name: 'Vanuatu', capital: 'Port Vila', continent: 'Oceania', difficulty: 3, lat: -15.38, lng: 166.96, isMicrostate: true, isTerritory: false },
@@ -243,7 +245,7 @@ export const ALL_COUNTRIES: readonly Country[] = [
   { code: 'ky', numericCode: '136', name: 'Cayman Islands', capital: 'George Town', continent: 'North America', difficulty: 3, lat: 19.31, lng: -81.25, isMicrostate: true, isTerritory: true },
   { code: 'aw', numericCode: '533', name: 'Aruba', capital: 'Oranjestad', continent: 'North America', difficulty: 3, lat: 12.52, lng: -69.97, isMicrostate: true, isTerritory: true },
   { code: 'cw', numericCode: '531', name: 'Curaçao', capital: 'Willemstad', continent: 'North America', difficulty: 3, lat: 12.17, lng: -68.99, isMicrostate: true, isTerritory: true },
-  { code: 'nc', numericCode: '540', name: 'New Caledonia', capital: 'Nouméa', continent: 'Oceania', difficulty: 3, lat: -20.90, lng: 165.62, isMicrostate: true, isTerritory: true },
+  { code: 'nc', numericCode: '540', name: 'New Caledonia', capital: 'Nouméa', continent: 'Oceania', difficulty: 3, lat: -20.90, lng: 165.62, isMicrostate: false, isTerritory: true },
   { code: 'as', numericCode: '016', name: 'American Samoa', capital: 'Pago Pago', continent: 'Oceania', difficulty: 3, lat: -14.27, lng: -170.13, isMicrostate: true, isTerritory: true },
   { code: 'ck', numericCode: '184', name: 'Cook Islands', capital: 'Avarua', continent: 'Oceania', difficulty: 3, lat: -21.24, lng: -159.78, isMicrostate: true, isTerritory: true },
   { code: 'nu', numericCode: '570', name: 'Niue', capital: 'Alofi', continent: 'Oceania', difficulty: 3, lat: -19.05, lng: -169.87, isMicrostate: true, isTerritory: true },

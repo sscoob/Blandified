@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+﻿import { useEffect, useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Search, Settings, X } from 'lucide-react';
 import { isCountryMastered } from '../lib/packs';
 import { normalizeSearch } from '../lib/quiz';
@@ -20,7 +20,7 @@ type FilterTab = 'all' | 'mastered' | 'weak' | 'unseen';
 export function AtlasView({
   packTitle,
   packCountries,
-  allActiveCountries,
+  allActiveCountries: _allActiveCountries,
   progressMap,
   onBack,
   onOpenSettings,
@@ -144,7 +144,7 @@ export function AtlasView({
               className={`btn-press shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
                 filter === id
                   ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--surface)] text-[var(--text-muted)]'
+                  : 'bg-[var(--surface)] text-[var(--text)]'
               }`}
               style={filter === id ? undefined : { border: '1px solid var(--border-card)' }}
             >
@@ -201,7 +201,9 @@ export function AtlasView({
                         {acc}%
                       </span>
                     ) : (
-                      <span className="text-[11px] text-[var(--text-dim)]">—</span>
+                      // Unseen: use text-muted so it passes AA contrast in Light Mode
+                      // (--text-dim is #71717a on --surface ≈ 2.6:1 — fails WCAG AA)
+                      <span className="text-[11px] text-[var(--text-muted)]">—</span>
                     )}
                   </div>
                 </button>
@@ -249,11 +251,18 @@ export function AtlasView({
               </button>
             </div>
 
+            {/*
+              resetKey={selected.code}: resets MapView pan/zoom whenever the user
+              switches to a different country in the detail sheet.
+              activeCountries={packCountries}: keeps regional pack context visible
+              so the highlighted country sits in the right geographic neighbourhood.
+            */}
             <MapView
               region={selected.continent}
               mode="preview"
-              activeCountries={allActiveCountries}
+              activeCountries={packCountries}
               highlightCode={selected.code}
+              resetKey={selected.code}
               interactive
               className="h-56 w-full shrink-0"
             />

@@ -31,11 +31,16 @@ export function AtlasView({
 
   useEffect(() => {
     if (!selected) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSelected(null);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [selected]);
 
   const filtered = useMemo(() => {
@@ -171,6 +176,7 @@ export function AtlasView({
                   type="button"
                   onClick={() => setSelected(c)}
                   className="flex w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-active)] active:bg-[var(--surface-active)]"
+                  style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 60px' }}
                 >
                   <Flag code={c.code} name={c.name} className="w-11 shrink-0 rounded-[5px]" />
                   <div className="min-w-0 flex-1">
@@ -220,6 +226,9 @@ export function AtlasView({
           onClick={() => setSelected(null)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="atlas-detail-title"
             className="surface-static animate-sheet-up flex max-h-[88dvh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-3xl p-5 safe-bottom sm:rounded-3xl"
             onClick={(e) => e.stopPropagation()}
           >
@@ -232,9 +241,11 @@ export function AtlasView({
                   className="w-16 shrink-0 rounded-lg"
                 />
                 <div>
-                  <h2 className="text-lg font-semibold leading-tight">{selected.name}</h2>
+                  <h2 id="atlas-detail-title" className="text-lg font-semibold leading-tight">
+                    {selected.name}
+                  </h2>
                   <p className="mt-0.5 text-sm text-[var(--text-muted)]">{selected.capital}</p>
-                  <p className="mt-0.5 text-xs text-[var(--text-dim)]">
+                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
                     {selected.continent} · Level {selected.difficulty}
                     {selected.isTerritory ? ' · Territory' : ''}
                     {selected.isMicrostate ? ' · Microstate' : ''}

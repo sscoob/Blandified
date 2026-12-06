@@ -131,7 +131,14 @@ async function idbGet(key: string): Promise<unknown> {
     const store = tx.objectStore(STORE_NAME);
     const req = store.get(key);
     req.onsuccess = () => resolve(req.result);
-    req.onerror = () => reject(req.error ?? new Error('IndexedDB get failed'));
+    req.onerror = () => {
+      db.close();
+      reject(req.error ?? new Error('IndexedDB get failed'));
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error ?? new Error('IndexedDB get aborted'));
+    };
     tx.oncomplete = () => db.close();
   });
 }
@@ -149,6 +156,10 @@ async function idbSet(key: string, value: unknown): Promise<void> {
     tx.onerror = () => {
       db.close();
       reject(tx.error ?? new Error('IndexedDB put failed'));
+    };
+    tx.onabort = () => {
+      db.close();
+      reject(tx.error ?? new Error('IndexedDB put aborted'));
     };
   });
 }
@@ -217,6 +228,15 @@ export function buildExportPayload(data: PersistedData): string {
 
 export function parseImportPayload(jsonText: string, currentSettings: AppSettings): PersistedData {
   const parsed: unknown = JSON.parse(jsonText);
+  if (
+    !isRecord(parsed) ||
+    (parsed.version !== 1 &&
+      !isRecord(parsed.countries) &&
+      !isRecord(parsed.modes) &&
+      !isRecord(parsed.settings))
+  ) {
+    throw new Error('Invalid Atlas backup format.');
+  }
   const sanitized = sanitizePersistedData(parsed);
   // Preserve current device's local Gist credentials if the import stripped them
   if (!sanitized.settings.gistToken && currentSettings.gistToken) {
@@ -229,11 +249,36 @@ export function parseImportPayload(jsonText: string, currentSettings: AppSetting
 }
 
 const GIST_FILENAME = 'atlas-geo-progress.json';
+const GIST_TIMEOUT_MS = 15_000;
 
 interface GistApiResponse {
   id?: string;
   files?: Record<string, { content?: string }>;
   message?: string;
+}
+
+async function fetchWithTimeout(url: string, init: RequestInit): Promise<Response> {
+  const controller = new AbortController();
+  const timer = globalThis.setTimeout(() => controller.abort(), GIST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw new Error('Request timed out. Check your connection and try again.');
+    }
+    throw err;
+  } finally {
+    globalThis.clearTimeout(timer);
+  }
+}
+
+async function safeReadJson(res: Response): Promise<GistApiResponse | null> {
+  try {
+    const data: unknown = await res.json();
+    return isRecord(data) ? (data as GistApiResponse) : null;
+  } catch {
+    return null;
+  }
 }
 
 export async function syncPushGist(
@@ -253,7 +298,7 @@ export async function syncPushGist(
     ? `https://api.github.com/gists/${encodeURIComponent(trimmedId)}`
     : 'https://api.github.com/gists';
 
-  const res = await fetch(url, {
+  const res = await fetchWithTimeout(url, {
     method: isUpdate ? 'PATCH' : 'POST',
     headers: {
       Accept: 'application/vnd.github+json',
@@ -269,9 +314,9 @@ export async function syncPushGist(
     }),
   });
 
-  const body = (await res.json()) as GistApiResponse;
-  if (!res.ok || !body.id) {
-    throw new Error(body.message ?? `GitHub Gist sync failed (HTTP ${res.status})`);
+  const body = await safeReadJson(res);
+  if (!res.ok || !body?.id) {
+    throw new Error(body?.message ?? `GitHub Gist sync failed (HTTP ${res.status})`);
   }
 
   return { gistId: body.id };
@@ -288,20 +333,23 @@ export async function syncPullGist(
     throw new Error('Enter both your GitHub token and Gist ID to pull.');
   }
 
-  const res = await fetch(`https://api.github.com/gists/${encodeURIComponent(trimmedId)}`, {
-    method: 'GET',
-    headers: {
-      Accept: 'application/vnd.github+json',
-      Authorization: `Bearer ${trimmedToken}`,
+  const res = await fetchWithTimeout(
+    `https://api.github.com/gists/${encodeURIComponent(trimmedId)}`,
+    {
+      method: 'GET',
+      headers: {
+        Accept: 'application/vnd.github+json',
+        Authorization: `Bearer ${trimmedToken}`,
+      },
     },
-  });
+  );
 
-  const body = (await res.json()) as GistApiResponse;
+  const body = await safeReadJson(res);
   if (!res.ok) {
-    throw new Error(body.message ?? `Could not fetch Gist (HTTP ${res.status})`);
+    throw new Error(body?.message ?? `Could not fetch Gist (HTTP ${res.status})`);
   }
 
-  const fileContent = body.files?.[GIST_FILENAME]?.content;
+  const fileContent = body?.files?.[GIST_FILENAME]?.content;
   if (!fileContent) {
     throw new Error(`Gist does not contain ${GIST_FILENAME}`);
   }

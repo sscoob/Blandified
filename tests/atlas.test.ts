@@ -29,6 +29,8 @@ import {
   DEFAULT_SETTINGS,
   parseImportPayload,
   sanitizePersistedData,
+  syncPullGist,
+  syncPushGist,
 } from '../src/lib/storage';
 import type { CountryProgress, ModeBest } from '../src/types';
 
@@ -240,6 +242,29 @@ describe('Quiz distractors, Weak Spots, accented search, and resilient storage',
     const reimported = parseImportPayload(exported, DEFAULT_SETTINGS);
     expect(reimported.countries.ph?.capitalsCorrect).toBe(2);
     expect(() => parseImportPayload('{not valid json', DEFAULT_SETTINGS)).toThrow();
+    expect(() => parseImportPayload('null', DEFAULT_SETTINGS)).toThrow(/Invalid Atlas backup/);
+    expect(() => parseImportPayload('[]', DEFAULT_SETTINGS)).toThrow(/Invalid Atlas backup/);
+    expect(() => parseImportPayload('123', DEFAULT_SETTINGS)).toThrow(/Invalid Atlas backup/);
+    expect(() => parseImportPayload('{"unrelated":true}', DEFAULT_SETTINGS)).toThrow(/Invalid Atlas backup/);
+  });
+
+  it('handles non-JSON HTTP 502 error bodies cleanly in Gist sync', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = (async () =>
+      new Response('<html>502 Bad Gateway</html>', {
+        status: 502,
+        headers: { 'Content-Type': 'text/html' },
+      })) as typeof fetch;
+    try {
+      await expect(
+        syncPushGist(sanitizePersistedData({}), 'ghp_test', 'gist123'),
+      ).rejects.toThrow(/HTTP 502/);
+      await expect(
+        syncPullGist('ghp_test', 'gist123', DEFAULT_SETTINGS),
+      ).rejects.toThrow(/HTTP 502/);
+    } finally {
+      globalThis.fetch = originalFetch;
+    }
   });
 });
 

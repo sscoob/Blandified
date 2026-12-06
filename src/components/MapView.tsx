@@ -63,6 +63,8 @@ export function MapView({
   const [size, setSize] = useState<{ w: number; h: number }>({ w: 360, h: 480 });
   const [transform, setTransform] = useState<Transform>({ x: 0, y: 0, k: 1 });
   const [animateTransform, setAnimateTransform] = useState(false);
+  const transformRef = useRef<Transform>(transform);
+  transformRef.current = transform;
 
   // Measure real container aspect ratio (portrait on iPhone, landscape on desktop)
   useLayoutEffect(() => {
@@ -104,14 +106,41 @@ export function MapView({
     suppressTapRef.current = false;
   }, [region, resetKey]);
 
-  // If user guessed wrong while zoomed in during Locate on Map, smoothly zoom back to 1x so
-  // they immediately see where the highlighted emerald country actually sits.
+  // If user guessed wrong while zoomed in during Locate on Map, smoothly zoom back to 1x ONCE
+  // so they immediately see where the highlighted emerald country sits without fighting manual zoom.
   useEffect(() => {
-    if (mode === 'locate' && wrongCode && transform.k > 1.2) {
+    if (mode === 'locate' && wrongCode && transformRef.current.k > 1.2) {
       setAnimateTransform(true);
       setTransform({ x: 0, y: 0, k: 1 });
     }
-  }, [mode, wrongCode, transform.k]);
+  }, [mode, wrongCode]);
+
+  // Prevent mouse-wheel zoom on interactive maps from scrolling parent modals/pages
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg || !interactive) return;
+    const onNativeWheel = (e: WheelEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setAnimateTransform(false);
+      const factor = e.deltaY < 0 ? 1.25 : 0.8;
+      setTransform((prev) => {
+        const nextK = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, prev.k * factor));
+        const scaleRatio = nextK / prev.k;
+        return clampTransform(
+          {
+            x: prev.x * scaleRatio,
+            y: prev.y * scaleRatio,
+            k: nextK,
+          },
+          size.w,
+          size.h,
+        );
+      });
+    };
+    svg.addEventListener('wheel', onNativeWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onNativeWheel);
+  }, [interactive, size.w, size.h]);
 
   const projection = useMemo(
     () => createRegionProjection(region, size.w, size.h),
@@ -313,23 +342,6 @@ export function MapView({
     }
   };
 
-  const handleWheel = (e: React.WheelEvent<SVGSVGElement>) => {
-    if (!interactive) return;
-    setAnimateTransform(false);
-    const factor = e.deltaY < 0 ? 1.25 : 0.8;
-    setTransform((prev) =>
-      clampTransform(
-        {
-          x: prev.x * (factor > 1 ? 1.1 : 0.9),
-          y: prev.y * (factor > 1 ? 1.1 : 0.9),
-          k: prev.k * factor,
-        },
-        size.w,
-        size.h,
-      ),
-    );
-  };
-
   const handleTap = (code: string | null) => {
     if (mode !== 'locate' || !onSelectCountry || !code) return;
     if (suppressTapRef.current) return;
@@ -410,7 +422,6 @@ export function MapView({
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUpOrCancel}
         onPointerCancel={handlePointerUpOrCancel}
-        onWheel={handleWheel}
         role="img"
         aria-label={`${region} vector map`}
       >

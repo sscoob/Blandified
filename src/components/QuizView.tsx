@@ -37,6 +37,7 @@ interface QuizViewProps {
   allActiveCountries: readonly Country[];
   progressMap: Record<string, CountryProgress>;
   settings: AppSettings;
+  paused?: boolean;
   onBack: () => void;
   onOpenSettings: () => void;
   onSwitchMode: (mode: ScoredModeId) => void;
@@ -90,6 +91,7 @@ function QuizSession({
   allActiveCountries,
   progressMap,
   settings,
+  paused = false,
   onBack,
   onOpenSettings,
   onSwitchMode,
@@ -139,6 +141,7 @@ function QuizSession({
   const pendingAdvanceRef = useRef<{ timer: number; advance: () => void } | null>(null);
   const sessionRecordedRef = useRef(false);
   const blitzDeadlineRef = useRef(0);
+  const blitzRemainingMsRef = useRef(BLITZ_SECONDS * 1000);
   const flagCacheRef = useRef(new Map<string, ReturnType<typeof preloadFlag>>());
   const [flagsReadyFor, setFlagsReadyFor] = useState<string | null>(null);
   const questionKey = `${sessionId}:${questionIndex}:${modeId}`;
@@ -157,21 +160,31 @@ function QuizSession({
     return stopQuestion;
   }, [questionKey, stopQuestion]);
 
-  // Blitz 60s countdown timer
+  // Reset blitz remaining time on new session
   useLayoutEffect(() => {
-    if (!isBlitz || finished || !sessionPool.length) return;
-    blitzDeadlineRef.current = Date.now() + BLITZ_SECONDS * 1000;
+    blitzRemainingMsRef.current = BLITZ_SECONDS * 1000;
+  }, [sessionId]);
+
+  // Blitz 60s countdown timer (pauses cleanly while Settings modal is open)
+  useLayoutEffect(() => {
+    if (!isBlitz || finished || !sessionPool.length || paused) return;
+    blitzDeadlineRef.current = Date.now() + blitzRemainingMsRef.current;
     const id = window.setInterval(() => {
-      const seconds = Math.max(0, Math.ceil((blitzDeadlineRef.current - Date.now()) / 1000));
+      const remainingMs = Math.max(0, blitzDeadlineRef.current - Date.now());
+      blitzRemainingMsRef.current = remainingMs;
+      const seconds = Math.ceil(remainingMs / 1000);
       setTimeLeft(seconds);
-      if (seconds === 0) {
+      if (remainingMs === 0) {
         window.clearInterval(id);
         stopQuestion();
         setFinished(true);
       }
     }, 250);
-    return () => window.clearInterval(id);
-  }, [isBlitz, finished, sessionId, sessionPool.length, stopQuestion]);
+    return () => {
+      blitzRemainingMsRef.current = Math.max(0, blitzDeadlineRef.current - Date.now());
+      window.clearInterval(id);
+    };
+  }, [isBlitz, finished, paused, sessionId, sessionPool.length, stopQuestion]);
 
   useLayoutEffect(() => {
     if (!currentTarget || finished) return;
@@ -329,11 +342,21 @@ function QuizSession({
     ],
   );
 
-  // Desktop keyboard shortcuts (1..6) for fast navigation and verification
+  // Desktop keyboard shortcuts (1..6) for fast navigation — disabled while modal/input is active
   useLayoutEffect(() => {
-    if (finished || isMapLocate || selectedCode !== null) return;
+    if (finished || isMapLocate || selectedCode !== null || paused) return;
     const onKey = (e: KeyboardEvent) => {
       if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
       const n = Number(e.key);
       if (n >= 1 && n <= currentChoices.length) {
         const picked = currentChoices[n - 1];
@@ -344,7 +367,7 @@ function QuizSession({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [finished, isMapLocate, selectedCode, currentChoices, eliminatedCodes, handleAnswer]);
+  }, [finished, isMapLocate, selectedCode, paused, currentChoices, eliminatedCodes, handleAnswer]);
 
   const handleHint = () => {
     if (!currentTarget || hintUsed || answerLockedRef.current || isBlitz) return;
@@ -548,7 +571,11 @@ function QuizSession({
 
   return (
     <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
-      <div className="mx-auto flex h-full w-full max-w-xl flex-col px-4 safe-bottom">
+      <div
+        className={`mx-auto flex h-full w-full flex-col px-4 safe-bottom ${
+          isMapLocate || isMapIdentify ? 'max-w-4xl' : 'max-w-xl'
+        }`}
+      >
         {/* Top Quiz Header */}
         <header className="sticky-header -mx-4 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center gap-2 px-4 pb-2 tabular-nums" data-quiz-score={score}>
           <div className="flex min-w-0 items-center gap-2">
@@ -647,16 +674,18 @@ function QuizSession({
           </div>
         </header>
 
-        {/* Progress / Countdown Thin Bar */}
+        {/* Progress / Countdown Thin Bar (GPU-composited scaleX) */}
         <div className="mb-3 h-1 w-full shrink-0 overflow-hidden rounded-full bg-[var(--surface-active)]">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${
+            className={`h-full w-full origin-left rounded-full transition-transform duration-300 ease-out ${
               isBlitz && timeLeft <= 10 ? 'bg-[var(--error)]' : 'bg-[var(--accent)]'
             }`}
             style={{
-              width: isBlitz
-                ? `${(timeLeft / BLITZ_SECONDS) * 100}%`
-                : `${((questionIndex + (selectedCode ? 1 : 0)) / Math.max(1, sessionPool.length)) * 100}%`,
+              transform: `scaleX(${
+                isBlitz
+                  ? timeLeft / BLITZ_SECONDS
+                  : (questionIndex + (selectedCode ? 1 : 0)) / Math.max(1, sessionPool.length)
+              })`,
             }}
           />
         </div>

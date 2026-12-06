@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -96,6 +96,20 @@ export function PackMenuView({
   onOpenSettings,
 }: PackMenuViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+
+  useEffect(() => {
+    if (!confirmReset) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setConfirmReset(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [confirmReset]);
   const meta = PACK_BY_ID.get(packId);
   const stats =
     focusTrack === 'capitals' || focusTrack === 'geography'
@@ -169,8 +183,8 @@ export function PackMenuView({
           </div>
           <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
             <div
-              className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500 ease-out"
-              style={{ width: `${stats.percent}%` }}
+              className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-500 ease-out"
+              style={{ transform: `scaleX(${stats.percent / 100})` }}
             />
           </div>
         </div>
@@ -435,10 +449,15 @@ export function PackMenuView({
           onClick={() => setConfirmReset(false)}
         >
           <div
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="reset-pack-title"
             className="surface-static animate-modal-pop w-full max-w-sm rounded-2xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
-            <h3 className="text-base font-semibold">Reset {headerTitle} progress?</h3>
+            <h3 id="reset-pack-title" className="text-base font-semibold">
+              Reset {headerTitle} progress?
+            </h3>
             <p className="mt-1.5 text-xs leading-relaxed text-[var(--text-muted)]">
               This clears saved mode stars, streaks, and mastery stats for the{' '}
               <span className="tabular-nums">{packCountries.length}</span> countries in this pack.

@@ -171,6 +171,9 @@ export function SettingsModal({
       onClick={onClose}
     >
       <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-modal-title"
         className="surface-static animate-sheet-up flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -181,7 +184,9 @@ export function SettingsModal({
             borderBottom: '1px solid var(--border)',
           }}
         >
-          <h2 className="text-base font-semibold text-[var(--text)]">Settings</h2>
+          <h2 id="settings-modal-title" className="text-base font-semibold text-[var(--text)]">
+            Settings
+          </h2>
           <button
             type="button"
             onClick={onClose}
@@ -194,7 +199,7 @@ export function SettingsModal({
 
         <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4 safe-bottom">
           <section className="flex flex-col gap-2">
-            <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+            <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
               Appearance
             </h3>
             <div className="grid grid-cols-2 gap-2">
@@ -252,7 +257,7 @@ export function SettingsModal({
 
           <section className="flex flex-col gap-2.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-dim)] uppercase">
+              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
                 Backup &amp; Sync
               </h3>
               <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">

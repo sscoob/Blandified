@@ -79,15 +79,28 @@ export function App() {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const latestDataRef = useRef<PersistedData>(data);
   latestDataRef.current = data;
+  const mutatedBeforeHydrateRef = useRef(false);
+  const lastHubHashRef = useRef<string | null>(null);
 
   // Hydrate persisted progress from IndexedDB and request iOS/WebKit persistent storage
   useEffect(() => {
     let active = true;
-    void loadPersistedData().then((loaded) => {
-      if (!active) return;
-      setData(loaded);
-      setHydrated(true);
-    });
+    void loadPersistedData()
+      .catch(() => createEmptyData())
+      .then((loaded) => {
+        if (!active) return;
+        setData((prev) => {
+          if (!mutatedBeforeHydrateRef.current) return loaded;
+          // Preserve any user mutation made during the async IDB startup window
+          return {
+            version: loaded.version,
+            countries: { ...loaded.countries, ...prev.countries },
+            modes: { ...loaded.modes, ...prev.modes },
+            settings: prev.settings,
+          };
+        });
+        setHydrated(true);
+      });
     void requestPersistentStorage().then((granted) => {
       if (active) setStoragePersisted(granted);
     });
@@ -138,15 +151,31 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
 
-  // Esc closes Settings sheet
+  // Esc closes Settings sheet & locks background scroll while open
   useEffect(() => {
     if (!settingsOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setSettingsOpen(false);
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [settingsOpen]);
+
+  // Remember the last hub (pack or Capitals/Geography track) so Back from a quiz returns there
+  useEffect(() => {
+    if (route.view === 'track') {
+      lastHubHashRef.current = `track/${route.track}`;
+    } else if (route.view === 'pack') {
+      lastHubHashRef.current = `pack/${route.packId}`;
+    } else if (route.view === 'home') {
+      lastHubHashRef.current = null;
+    }
+  }, [route]);
 
   const activeCountries = useMemo(
     () => getActiveCountries(data.settings.includeTerritories),
@@ -168,6 +197,7 @@ export function App() {
   ]);
 
   const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
+    mutatedBeforeHydrateRef.current = true;
     setData((prev) => ({
       ...prev,
       settings: { ...prev.settings, ...patch },
@@ -175,6 +205,7 @@ export function App() {
   }, []);
 
   const handleRecordAnswer = useCallback((code: string, correct: boolean, modeId?: ScoredModeId) => {
+    mutatedBeforeHydrateRef.current = true;
     const track: AnswerTrack =
       modeId === 'capitals' || modeId === 'capitals-reverse'
         ? 'capitals'
@@ -202,6 +233,7 @@ export function App() {
         starred: boolean;
       },
     ) => {
+      mutatedBeforeHydrateRef.current = true;
       const key = modeKey(packId, modeId);
       setData((prev) => {
         const cur = prev.modes[key];
@@ -226,6 +258,7 @@ export function App() {
 
   const handleResetPack = useCallback(
     (packId: PackId, countryCodes: readonly string[]) => {
+      mutatedBeforeHydrateRef.current = true;
       const codeSet = new Set(countryCodes);
       setData((prev) => {
         const nextCountries = { ...prev.countries };
@@ -245,6 +278,7 @@ export function App() {
   );
 
   const handleResetAll = useCallback(() => {
+    mutatedBeforeHydrateRef.current = true;
     setData((prev) => ({
       ...createEmptyData(),
       settings: prev.settings,
@@ -301,7 +335,7 @@ export function App() {
     );
   } else {
     const packTitle = PACK_BY_ID.get(route.packId)?.title ?? 'World';
-    const backToPack = () => navigateHash(`pack/${route.packId}`);
+    const backToPack = () => navigateHash(lastHubHashRef.current ?? `pack/${route.packId}`);
 
     if (route.modeId === 'flashcards') {
       screen = (
@@ -311,6 +345,7 @@ export function App() {
           allActiveCountries={activeCountries}
           progressMap={data.countries}
           soundEnabled={data.settings.soundEnabled}
+          paused={settingsOpen}
           onBack={backToPack}
           onOpenSettings={() => setSettingsOpen(true)}
           onRateCard={handleRecordAnswer}
@@ -336,6 +371,7 @@ export function App() {
           allActiveCountries={activeCountries}
           progressMap={data.countries}
           settings={data.settings}
+          paused={settingsOpen}
           onBack={backToPack}
           onOpenSettings={() => setSettingsOpen(true)}
           onSwitchMode={(nextMode) => startMode(route.packId, nextMode)}
@@ -369,7 +405,10 @@ export function App() {
           storagePersisted={storagePersisted}
           onClose={() => setSettingsOpen(false)}
           onUpdateSettings={handleUpdateSettings}
-          onReplaceData={(next) => setData(next)}
+          onReplaceData={(next) => {
+            mutatedBeforeHydrateRef.current = true;
+            setData(next);
+          }}
           onResetAll={handleResetAll}
         />
       )}

@@ -22,6 +22,7 @@ interface FlashcardsViewProps {
   allActiveCountries: readonly Country[];
   progressMap: Record<string, CountryProgress>;
   soundEnabled: boolean;
+  paused?: boolean;
   onBack: () => void;
   onOpenSettings: () => void;
   onRateCard: (code: string, known: boolean) => void;
@@ -46,6 +47,7 @@ export function FlashcardsView({
   packCountries,
   progressMap,
   soundEnabled,
+  paused = false,
   onBack,
   onOpenSettings,
   onRateCard,
@@ -108,7 +110,15 @@ export function FlashcardsView({
     if (frameRef.current !== null) window.cancelAnimationFrame(frameRef.current);
     frameRef.current = null;
     const element = cardRef.current;
-    if (drag && element?.hasPointerCapture(drag.pointerId)) element.releasePointerCapture(drag.pointerId);
+    if (drag && element) {
+      try {
+        if (element.hasPointerCapture(drag.pointerId)) {
+          element.releasePointerCapture(drag.pointerId);
+        }
+      } catch {
+        // Ignore synthetic or already-released pointer captures
+      }
+    }
   };
 
   const setReleaseTransition = (duration: number) => {
@@ -167,7 +177,11 @@ export function FlashcardsView({
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.button !== 0 || !e.isPrimary || dragRef.current || ratingTimerRef.current !== null) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events in tests or edge touch cancels may not allow capture
+    }
     setReleaseTransition(0);
     paintCard(0, 0);
     dragRef.current = {
@@ -230,6 +244,33 @@ export function FlashcardsView({
     stopDrag();
     snapBack();
   };
+
+  // Desktop keyboard shortcuts: Left = Still learning, Right = Know it
+  useEffect(() => {
+    if (paused || done || !card) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === 'INPUT' ||
+          target.tagName === 'TEXTAREA' ||
+          target.tagName === 'SELECT' ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        rate(true);
+      } else if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        rate(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
 
   if (deck.length === 0) {
     return (
@@ -390,11 +431,11 @@ export function FlashcardsView({
           </div>
         </header>
 
-        {/* Progress Bar */}
+        {/* Progress Bar (GPU-composited scaleX) */}
         <div className="mb-3 h-1 w-full shrink-0 overflow-hidden rounded-full bg-[var(--surface-active)]">
           <div
-            className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
-            style={{ width: `${((index + 1) / Math.max(1, deck.length)) * 100}%` }}
+            className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300 ease-out"
+            style={{ transform: `scaleX(${(index + 1) / Math.max(1, deck.length)})` }}
           />
         </div>
 

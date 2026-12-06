@@ -166,8 +166,8 @@ export function HomeView({
                     </div>
                     <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
                       <div
-                        className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500 ease-out"
-                        style={{ width: `${stats.percent}%` }}
+                        className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-500 ease-out"
+                        style={{ transform: `scaleX(${stats.percent / 100})` }}
                       />
                     </div>
                   </div>
@@ -206,8 +206,8 @@ export function HomeView({
                     </div>
                     <div className="h-1 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
                       <div
-                        className="h-full rounded-full bg-[var(--accent)] transition-[width] duration-500 ease-out"
-                        style={{ width: `${stats.percent}%` }}
+                        className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-500 ease-out"
+                        style={{ transform: `scaleX(${stats.percent / 100})` }}
                       />
                     </div>
                   </div>

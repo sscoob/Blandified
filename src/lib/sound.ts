@@ -103,6 +103,10 @@ function scheduleOscillator(
   gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
   osc.connect(gain);
   gain.connect(ctx.destination);
+  osc.onended = () => {
+    osc.disconnect();
+    gain.disconnect();
+  };
   osc.start(now);
   osc.stop(now + durationSec + 0.02);
 }
@@ -123,7 +127,7 @@ function playTone(
     // the oscillator only after the state flips to running so the note isn't lost.
     ctx.resume().then(() => {
       try {
-        scheduleOscillator(ctx, freq, durationSec, gainPeak, type, 0);
+        scheduleOscillator(ctx, freq, durationSec, gainPeak, type, delaySec);
       } catch {
         // Non-fatal — oscillator scheduling can fail on some browsers.
       }

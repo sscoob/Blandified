@@ -89,7 +89,7 @@ export function SettingsModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `atlas-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `blandified-backup-${new Date().toISOString().slice(0, 10)}.json`;
     a.click();
     URL.revokeObjectURL(url);
     setStatusMsg({ kind: 'ok', text: 'Exported progress JSON backup.' });
@@ -114,8 +114,8 @@ export function SettingsModal({
       setStatusMsg({
         kind: 'err',
         text: isJsonError
-          ? "That file doesn't look like a valid Atlas backup (bad JSON)."
-          : "Could not read the backup file. Make sure it's an Atlas JSON export.",
+          ? "That file doesn't look like a valid Blandified backup (bad JSON)."
+          : "Could not read the backup file. Make sure it's a Blandified JSON export.",
       });
     }
   };
@@ -232,7 +232,7 @@ export function SettingsModal({
 
           <section className="divide-y divide-[var(--border)]">
             <ToggleRow
-              title="Include Territories (+35)"
+              title="Atlas: Include Territories (+35)"
               subtitle="Adds Taiwan, Kosovo, Hong Kong, Puerto Rico, Greenland, and more"
               checked={settings.includeTerritories}
               onToggle={() =>
@@ -246,7 +246,7 @@ export function SettingsModal({
               onToggle={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })}
             />
             <ToggleRow
-              title="Flag Hint in Locate on Map"
+              title="Atlas: Flag Hint in Locate on Map"
               subtitle="Show country flag beside name while locating on the map"
               checked={settings.showFlagInMapLocate}
               onToggle={() =>

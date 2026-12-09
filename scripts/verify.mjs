@@ -310,6 +310,44 @@ assert(sanitized.modes['level-1:four-countries']?.starred === true, 'Valid mode 
 assert(sanitized.settings.theme === 'light' && sanitized.settings.includeTerritories === true, 'Valid settings must survive');
 ok('Verified quiz distractor uniqueness, weak-spot decay, and resilient storage sanitization');
 
+// 7. Blandified games: elements, monument photos + licenses, car logos, manifest name
+{
+  const { ELEMENTS } = await import('../src/games/elements/data.ts');
+  assert(ELEMENTS.length === 118, `Expected 118 elements, found ${ELEMENTS.length}`);
+  const monuments = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'data', 'monuments.json'), 'utf8'));
+  const credits = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'data', 'monument-credits.json'), 'utf8'));
+  const photoDir = path.join(ROOT, 'public', 'monuments');
+  const photos = fs.readdirSync(photoDir).filter((f) => f.endsWith('.webp'));
+  const ids = new Set(monuments.map((m) => m.id));
+  assert(ids.size === monuments.length, 'Duplicate monument ids');
+  let totalBytes = 0;
+  for (const id of Object.keys(credits)) {
+    const c = credits[id];
+    assert(ids.has(id), `Credit for unknown monument ${id}`);
+    assert(c.author && c.license && c.source.startsWith('https://commons.wikimedia.org/'), `Incomplete credit for ${id}`);
+    const file = path.join(photoDir, `${id}.webp`);
+    assert(fs.existsSync(file), `Missing photo for credited monument ${id}`);
+    if (fs.existsSync(file)) {
+      const size = fs.statSync(file).size;
+      totalBytes += size;
+      assert(size > 8_000 && size < 160_000, `Photo ${id}.webp has odd size ${size} bytes`);
+    }
+  }
+  for (const f of photos) assert(credits[f.replace('.webp', '')], `Photo ${f} has no license credit`);
+  assert(Object.keys(credits).length >= 60, `Only ${Object.keys(credits).length} monuments have photos (need 60+)`);
+  assert(totalBytes < 6 * 1024 * 1024, `Monument photos total ${Math.round(totalBytes / 1024)} KB (keep under 6 MB)`);
+  ok(`Games data: 118 elements, ${Object.keys(credits).length}/${monuments.length} credited monument photos (${Math.round(totalBytes / 1024)} KB)`);
+
+  if (!DATA_ONLY) {
+    const manifest = JSON.parse(fs.readFileSync(path.join(ROOT, 'dist', 'manifest.webmanifest'), 'utf8'));
+    assert(manifest.name === 'Blandified' && manifest.short_name === 'Blandified', 'PWA manifest must be named Blandified');
+    const sw = fs.readFileSync(path.join(ROOT, 'dist', 'sw.js'), 'utf8');
+    const cachedPhotos = [...sw.matchAll(/url:"(monuments\/[^"]+\.webp)"/g)].length;
+    assert(cachedPhotos === photos.length, `sw.js precaches ${cachedPhotos}/${photos.length} monument photos`);
+    ok(`PWA named Blandified and precaches all ${cachedPhotos} monument photos offline`);
+  }
+}
+
 if (failures > 0) {
   console.error(`\nVerification FAILED with ${failures} error(s).`);
   process.exit(1);

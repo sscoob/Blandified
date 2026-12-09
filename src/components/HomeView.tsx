@@ -1,5 +1,6 @@
 import { useMemo } from 'react';
 import {
+  ArrowLeft,
   ChevronRight,
   Compass,
   Globe2,
@@ -21,6 +22,7 @@ import type { Continent, Country, CountryProgress, ModeBest, PackId } from '../t
 import { Flag } from './Flag';
 
 interface HomeViewProps {
+  onBack?: () => void;
   activeCountries: readonly Country[];
   progressMap: Record<string, CountryProgress>;
   modesMap: Record<string, ModeBest>;
@@ -47,6 +49,7 @@ function ContinentSilhouette({ continent }: { continent: Continent }) {
 }
 
 export function HomeView({
+  onBack,
   activeCountries,
   progressMap,
   modesMap,
@@ -79,6 +82,17 @@ export function HomeView({
       <header className="sticky-header w-full">
         <div className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3">
           <div className="flex items-center gap-2.5">
+            {onBack && (
+              <button
+                type="button"
+                onClick={onBack}
+                aria-label="Back to Blandified"
+                className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
+                style={{ border: '1px solid var(--border-card)' }}
+              >
+                <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
+              </button>
+            )}
             <h1 className="text-[22px] font-semibold tracking-tight">Atlas</h1>
             <span
               className="tabular-nums inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"

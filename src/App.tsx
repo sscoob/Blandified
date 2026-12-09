@@ -1,5 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AtlasView } from './components/AtlasView';
+import { BlandifiedHome } from './components/BlandifiedHome';
+import { applyItemResult, emptyGameProgress, gameModeKey, getPackItems, isItemMastered, mergeModeBest } from './games/engine';
+import { GameFlashcardsView } from './games/GameFlashcardsView';
+import { GameHubView } from './games/GameHubView';
+import { GameQuizView, type SessionStats } from './games/GameQuizView';
+import { GameReferenceView } from './games/GameReferenceView';
+import { GAME_BY_ID } from './games/registry';
+import type { GameId, GameProgress } from './games/types';
 import { FlashcardsView } from './components/FlashcardsView';
 import { HomeView } from './components/HomeView';
 import { PackMenuView } from './components/PackMenuView';
@@ -29,6 +37,9 @@ import type {
 
 type Route =
   | { view: 'home' }
+  | { view: 'atlas' }
+  | { view: 'game'; gameId: GameId; packId: string | null }
+  | { view: 'game-play'; gameId: GameId; packId: string; modeId: string }
   | { view: 'pack'; packId: PackId }
   | { view: 'track'; track: 'capitals' | 'geography' }
   | { view: 'play'; packId: PackId; modeId: GameModeId };
@@ -42,6 +53,17 @@ function parseHash(hash: string): Route {
   const clean = hash.replace(/^#\/?/, '').trim();
   if (!clean) return { view: 'home' };
   const parts = clean.split('/');
+  if (parts[0] === 'atlas' && parts.length === 1) return { view: 'atlas' };
+  if (parts[0] === 'g' && parts[1]) {
+    const game = GAME_BY_ID.get(parts[1]);
+    if (!game) return { view: 'home' };
+    const validPack = (p: string | undefined) =>
+      p !== undefined && (p === 'weak-spots' || game.packs.some((x) => x.id === p));
+    if (parts[2] && parts[3] && validPack(parts[2]) && game.modes.some((m) => m.id === parts[3])) {
+      return { view: 'game-play', gameId: game.id, packId: parts[2], modeId: parts[3] };
+    }
+    return { view: 'game', gameId: game.id, packId: validPack(parts[2]) ? (parts[2] as string) : null };
+  }
   if (parts[0] === 'pack' && parts[1] && PACK_BY_ID.has(parts[1] as PackId)) {
     return { view: 'pack', packId: parts[1] as PackId };
   }
@@ -71,6 +93,20 @@ function navigateHash(path: string): void {
   }
 }
 
+const EMPTY_GAME: GameProgress = { items: {}, modes: {} };
+
+function mergeGames(
+  loaded: Record<string, GameProgress>,
+  early: Record<string, GameProgress>,
+): Record<string, GameProgress> {
+  const out = { ...loaded };
+  for (const [id, g] of Object.entries(early)) {
+    const base = out[id] ?? EMPTY_GAME;
+    out[id] = { items: { ...base.items, ...g.items }, modes: { ...base.modes, ...g.modes } };
+  }
+  return out;
+}
+
 export function App() {
   const [data, setData] = useState<PersistedData>(() => createEmptyData());
   const [hydrated, setHydrated] = useState(false);
@@ -97,6 +133,7 @@ export function App() {
             countries: { ...loaded.countries, ...prev.countries },
             modes: { ...loaded.modes, ...prev.modes },
             settings: prev.settings,
+            games: mergeGames(loaded.games, prev.games),
           };
         });
         setHydrated(true);
@@ -172,7 +209,7 @@ export function App() {
       lastHubHashRef.current = `track/${route.track}`;
     } else if (route.view === 'pack') {
       lastHubHashRef.current = `pack/${route.packId}`;
-    } else if (route.view === 'home') {
+    } else if (route.view === 'home' || route.view === 'atlas') {
       lastHubHashRef.current = null;
     }
   }, [route]);
@@ -290,13 +327,138 @@ export function App() {
     (packId: PackId, modeId: GameModeId) => navigateHash(`play/${packId}/${modeId}`),
     [],
   );
-  const goHome = useCallback(() => navigateHash(''), []);
+  const goHome = useCallback(() => navigateHash('atlas'), []);
+  const goBlandified = useCallback(() => navigateHash(''), []);
+  const lastGamePackRef = useRef<Partial<Record<GameId, string>>>({});
+
+  const updateGame = useCallback((gameId: GameId, fn: (g: GameProgress) => GameProgress) => {
+    mutatedBeforeHydrateRef.current = true;
+    setData((prev) => ({
+      ...prev,
+      games: { ...prev.games, [gameId]: fn(prev.games[gameId] ?? emptyGameProgress()) },
+    }));
+  }, []);
+
+  const recordGameAnswer = useCallback(
+    (gameId: GameId, itemId: string, correct: boolean) =>
+      updateGame(gameId, (g) => ({ ...g, items: { ...g.items, [itemId]: applyItemResult(g.items[itemId], correct) } })),
+    [updateGame],
+  );
+
+  const completeGameSession = useCallback(
+    (gameId: GameId, packId: string, modeId: string, stats: SessionStats) =>
+      updateGame(gameId, (g) => {
+        const key = gameModeKey(packId, modeId);
+        return { ...g, modes: { ...g.modes, [key]: mergeModeBest(g.modes[key], stats) } };
+      }),
+    [updateGame],
+  );
+
+  const resetGamePack = useCallback(
+    (gameId: GameId, packId: string, itemIds: readonly string[]) =>
+      updateGame(gameId, (g) => {
+        const items = { ...g.items };
+        for (const id of itemIds) delete items[id];
+        const modes = { ...g.modes };
+        for (const key of Object.keys(modes)) if (key.startsWith(`${packId}:`)) delete modes[key];
+        return { items, modes };
+      }),
+    [updateGame],
+  );
+
+  const atlasMastered = useMemo(() => {
+    let n = 0;
+    for (const c of activeCountries) if (isItemMastered(data.countries[c.code])) n++;
+    return n;
+  }, [activeCountries, data.countries]);
+
+  // Games other than Atlas keep their own pack selection in memory between visits.
+  const gameRoute = route.view === 'game' || route.view === 'game-play' ? route : null;
+  const game = gameRoute ? GAME_BY_ID.get(gameRoute.gameId) : undefined;
+  const gamePackId = gameRoute ? (gameRoute.packId ?? lastGamePackRef.current[gameRoute.gameId] ?? 'level-1') : 'level-1';
+  const gameProgress = gameRoute ? (data.games[gameRoute.gameId] ?? EMPTY_GAME) : EMPTY_GAME;
+  const gamePackItems = useMemo(
+    () => (game ? getPackItems(game, gamePackId, gameProgress.items) : []),
+    // Weak Spots must refresh as answers land; other packs stay stable for the whole session.
+    [game, gamePackId, gamePackId === 'weak-spots' && route.view === 'game' ? gameProgress.items : null],
+  );
+  useEffect(() => {
+    if (gameRoute) lastGamePackRef.current[gameRoute.gameId] = gamePackId;
+  }, [gameRoute, gamePackId]);
 
   let screen: React.ReactNode = null;
 
   if (route.view === 'home') {
     screen = (
+      <BlandifiedHome
+        atlasMastered={atlasMastered}
+        atlasTotal={activeCountries.length}
+        games={data.games}
+        onOpenAtlas={() => navigateHash('atlas')}
+        onOpenGame={(id) => navigateHash(`g/${id}`)}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+    );
+  } else if (route.view === 'game' || route.view === 'game-play') {
+    if (!game) {
+      screen = null;
+    } else if (route.view === 'game') {
+      screen = (
+        <GameHubView
+          game={game}
+          packId={gamePackId}
+          progress={gameProgress}
+          onBack={goBlandified}
+          onSelectPack={(p) => {
+            lastGamePackRef.current[game.id] = p;
+            window.location.replace(`#/g/${game.id}/${p}`);
+          }}
+          onStartMode={(p, m) => navigateHash(`g/${game.id}/${p}/${m}`)}
+          onResetPack={(p, ids) => resetGamePack(game.id, p, ids)}
+          onOpenSettings={() => setSettingsOpen(true)}
+        />
+      );
+    } else {
+      const mode = game.modes.find((m) => m.id === route.modeId);
+      const packTitle =
+        route.packId === 'weak-spots' ? 'Weak Spots' : (game.packs.find((p) => p.id === route.packId)?.title ?? '');
+      const back = () => navigateHash(`g/${game.id}/${route.packId}`);
+      const common = {
+        game,
+        packTitle,
+        packItems: gamePackItems,
+        progress: gameProgress.items,
+        onBack: back,
+        onOpenSettings: () => setSettingsOpen(true),
+      };
+      if (!mode) screen = null;
+      else if (mode.kind === 'reference') screen = <GameReferenceView {...common} mode={mode} />;
+      else if (mode.kind === 'flashcards')
+        screen = (
+          <GameFlashcardsView
+            {...common}
+            mode={mode}
+            soundEnabled={data.settings.soundEnabled}
+            paused={settingsOpen}
+            onRateCard={(id, known) => recordGameAnswer(game.id, id, known)}
+          />
+        );
+      else
+        screen = (
+          <GameQuizView
+            {...common}
+            mode={mode}
+            soundEnabled={data.settings.soundEnabled}
+            paused={settingsOpen}
+            onRecordAnswer={(id, ok) => recordGameAnswer(game.id, id, ok)}
+            onCompleteSession={(stats) => completeGameSession(game.id, route.packId, mode.id, stats)}
+          />
+        );
+    }
+  } else if (route.view === 'atlas') {
+    screen = (
       <HomeView
+        onBack={goBlandified}
         activeCountries={activeCountries}
         progressMap={data.countries}
         modesMap={data.modes}
@@ -388,7 +550,13 @@ export function App() {
   const routeKey =
     route.view === 'home'
       ? 'home'
-      : route.view === 'track'
+      : route.view === 'atlas'
+        ? 'atlas'
+        : route.view === 'game'
+          ? `game:${route.gameId}`
+          : route.view === 'game-play'
+            ? `game:${route.gameId}:${route.packId}:${route.modeId}`
+            : route.view === 'track'
         ? `track:${route.track}`
         : route.view === 'pack'
           ? `pack:${route.packId}`

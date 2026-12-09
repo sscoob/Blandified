@@ -69,83 +69,34 @@ function blendOver(dst, r, g, b, a) {
 }
 
 /**
- * Evaluate minimalist Atlas globe icon at normalized coordinates (nx, ny) in [-1, 1].
- * Full-bleed matte obsidian (#09090B) canvas so iOS home screen mask has zero white seams.
+ * Blandified mark: a 2x2 grid of rounded tiles (a collection of games) on a full-bleed
+ * matte obsidian (#09090B) canvas, one tile in the indigo accent. nx, ny are in [-1, 1].
  */
+const TILE = 0.46;
+const GAP = 0.1;
+const RADIUS = 0.11;
+const TILES = [
+  { cx: -(TILE + GAP) / 2, cy: -(TILE + GAP) / 2, color: [250, 250, 250], alpha: 0.96 },
+  { cx: (TILE + GAP) / 2, cy: -(TILE + GAP) / 2, color: [250, 250, 250], alpha: 0.34 },
+  { cx: -(TILE + GAP) / 2, cy: (TILE + GAP) / 2, color: [250, 250, 250], alpha: 0.34 },
+  { cx: (TILE + GAP) / 2, cy: (TILE + GAP) / 2, color: [99, 102, 241], alpha: 1 },
+];
+
+function roundedRectDistance(nx, ny, cx, cy, half, radius) {
+  const qx = Math.abs(nx - cx) - half + radius;
+  const qy = Math.abs(ny - cy) - half + radius;
+  return Math.hypot(Math.max(qx, 0), Math.max(qy, 0)) + Math.min(Math.max(qx, qy), 0) - radius;
+}
+
 function sampleIcon(nx, ny) {
-  // Base background #09090B with subtle dark center radial sheen (#111116)
   const r2 = nx * nx + ny * ny;
   const glow = Math.max(0, 1 - Math.sqrt(r2) * 1.15);
   const col = [9 + glow * 7, 9 + glow * 7, 11 + glow * 10];
-
-  const R = 0.54;
-  const stroke = 0.026;
-  const thinStroke = 0.019;
-  const dist = Math.hypot(nx, ny);
-
-  // Subtle filled disc interior (#13131A)
-  if (dist < R) {
-    blendOver(col, 19, 19, 25, 0.85);
-  }
-
-  // Subtle latitude/longitude grid inside the globe
-  if (dist < R - stroke * 0.35) {
-    // Equator
-    const eqDist = Math.abs(ny);
-    if (eqDist < thinStroke) {
-      blendOver(col, 250, 250, 250, 0.42);
-    }
-
-    // Upper & lower parallels (y = +/- 0.25)
-    const latOffset = 0.245;
-    const latDist = Math.min(Math.abs(ny - latOffset), Math.abs(ny + latOffset));
-    if (latDist < thinStroke * 0.85) {
-      blendOver(col, 250, 250, 250, 0.28);
-    }
-
-    // Central meridian (x = 0)
-    const pmDist = Math.abs(nx);
-    if (pmDist < thinStroke * 0.85) {
-      blendOver(col, 250, 250, 250, 0.28);
-    }
-
-    // Elliptical meridian (semi-axes rx = 0.275, ry = R)
-    const rx = 0.275;
-    const ry = R;
-    const ex = nx / rx;
-    const ey = ny / ry;
-    const eNorm = Math.hypot(ex, ey);
-    const eGrad = Math.hypot(nx / (rx * rx), ny / (ry * ry));
-    const eDist = eGrad > 1e-6 ? Math.abs(eNorm - 1) / (eGrad / Math.max(eNorm, 1e-6)) : 1;
-    if (eDist < thinStroke * 0.95) {
-      blendOver(col, 250, 250, 250, 0.42);
+  for (const t of TILES) {
+    if (roundedRectDistance(nx, ny, t.cx, t.cy, TILE / 2, RADIUS) < 0) {
+      blendOver(col, t.color[0], t.color[1], t.color[2], t.alpha);
     }
   }
-
-  // Crisp outer globe ring (#FAFAFA)
-  const ringDist = Math.abs(dist - R);
-  if (ringDist < stroke) {
-    blendOver(col, 250, 250, 250, 0.96);
-  }
-
-  // Accent Indigo (#6366F1) locator marker + halo on northeast quadrant
-  const px = 0.21;
-  const py = -0.17;
-  const pDist = Math.hypot(nx - px, ny - py);
-  if (pDist < 0.165) {
-    const halo = Math.max(0, 1 - pDist / 0.165);
-    blendOver(col, 99, 102, 241, halo * halo * 0.45);
-  }
-  if (Math.abs(pDist - 0.105) < 0.017) {
-    blendOver(col, 129, 140, 248, 0.95);
-  }
-  if (pDist < 0.062) {
-    blendOver(col, 99, 102, 241, 1);
-  }
-  if (pDist < 0.024) {
-    blendOver(col, 250, 250, 250, 1);
-  }
-
   return col;
 }
 
@@ -186,16 +137,12 @@ renderIconPng(180, path.join(PUBLIC_DIR, 'apple-touch-icon.png'));
 renderIconPng(192, path.join(PUBLIC_DIR, 'pwa-192x192.png'));
 renderIconPng(512, path.join(PUBLIC_DIR, 'pwa-512x512.png'));
 
-const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+const faviconSvg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <rect width="64" height="64" rx="14" fill="#09090B"/>
-  <circle cx="32" cy="32" r="18" fill="#131319" stroke="#FAFAFA" stroke-width="2.2"/>
-  <ellipse cx="32" cy="32" rx="9" ry="18" stroke="#FAFAFA" stroke-opacity="0.45" stroke-width="1.5"/>
-  <line x1="14" y1="32" x2="50" y2="32" stroke="#FAFAFA" stroke-opacity="0.45" stroke-width="1.5"/>
-  <line x1="17" y1="24" x2="47" y2="24" stroke="#FAFAFA" stroke-opacity="0.28" stroke-width="1.3"/>
-  <line x1="17" y1="40" x2="47" y2="40" stroke="#FAFAFA" stroke-opacity="0.28" stroke-width="1.3"/>
-  <circle cx="39" cy="26" r="4.5" stroke="#818CF8" stroke-width="1.4" fill="#6366F1" fill-opacity="0.2"/>
-  <circle cx="39" cy="26" r="2.2" fill="#6366F1"/>
-  <circle cx="39" cy="26" r="0.9" fill="#FAFAFA"/>
+  <rect x="13" y="13" width="17" height="17" rx="4.5" fill="#FAFAFA"/>
+  <rect x="34" y="13" width="17" height="17" rx="4.5" fill="#FAFAFA" fill-opacity="0.34"/>
+  <rect x="13" y="34" width="17" height="17" rx="4.5" fill="#FAFAFA" fill-opacity="0.34"/>
+  <rect x="34" y="34" width="17" height="17" rx="4.5" fill="#6366F1"/>
 </svg>
 `;
 fs.writeFileSync(path.join(PUBLIC_DIR, 'favicon.svg'), faviconSvg, 'utf8');

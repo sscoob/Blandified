@@ -1,3 +1,4 @@
+import type { GameProgress } from '../games/types.ts';
 import type { AppSettings, CountryProgress, ModeBest, PersistedData } from '../types';
 
 const DB_NAME = 'atlas-geo-pwa';
@@ -22,6 +23,7 @@ export function createEmptyData(): PersistedData {
     countries: {},
     modes: {},
     settings: { ...DEFAULT_SETTINGS },
+    games: {},
   };
 }
 
@@ -87,6 +89,39 @@ export function sanitizePersistedData(raw: unknown): PersistedData {
         lastPlayed: asNonNegInt(entry.lastPlayed),
       };
       clean.modes[key] = parsed;
+    }
+  }
+
+  if (isRecord(raw.games)) {
+    for (const [gameId, game] of Object.entries(raw.games)) {
+      if (!/^[a-z][a-z0-9-]{0,31}$/.test(gameId) || !isRecord(game)) continue;
+      const progress: GameProgress = { items: {}, modes: {} };
+      if (isRecord(game.items)) {
+        for (const [id, entry] of Object.entries(game.items)) {
+          if (!/^[a-z0-9-]{1,48}$/.test(id) || !isRecord(entry)) continue;
+          progress.items[id] = {
+            correct: asNonNegInt(entry.correct),
+            wrong: asNonNegInt(entry.wrong),
+            streak: asNonNegInt(entry.streak),
+            lastSeen: asNonNegInt(entry.lastSeen),
+            weakWeight: Math.min(6, asNonNegInt(entry.weakWeight)),
+          };
+        }
+      }
+      if (isRecord(game.modes)) {
+        for (const [key, entry] of Object.entries(game.modes)) {
+          if (key.length === 0 || key.length > 64 || !isRecord(entry)) continue;
+          progress.modes[key] = {
+            bestScore: asNonNegInt(entry.bestScore),
+            bestStreak: asNonNegInt(entry.bestStreak),
+            bestAccuracy: Math.min(100, asNonNegInt(entry.bestAccuracy)),
+            starred: entry.starred === true,
+            plays: asNonNegInt(entry.plays),
+            lastPlayed: asNonNegInt(entry.lastPlayed),
+          };
+        }
+      }
+      clean.games[gameId] = progress;
     }
   }
 
@@ -218,6 +253,7 @@ export function buildExportPayload(data: PersistedData): string {
     version: data.version,
     countries: data.countries,
     modes: data.modes,
+    games: data.games,
     settings: {
       ...data.settings,
       gistToken: '',
@@ -233,9 +269,10 @@ export function parseImportPayload(jsonText: string, currentSettings: AppSetting
     (parsed.version !== 1 &&
       !isRecord(parsed.countries) &&
       !isRecord(parsed.modes) &&
+      !isRecord(parsed.games) &&
       !isRecord(parsed.settings))
   ) {
-    throw new Error('Invalid Atlas backup format.');
+    throw new Error('Invalid Blandified backup format.');
   }
   const sanitized = sanitizePersistedData(parsed);
   // Preserve current device's local Gist credentials if the import stripped them
@@ -306,7 +343,7 @@ export async function syncPushGist(
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      description: 'Atlas — World Flags & Geography Progress Backup',
+      description: 'Blandified progress backup',
       public: false,
       files: {
         [GIST_FILENAME]: { content },

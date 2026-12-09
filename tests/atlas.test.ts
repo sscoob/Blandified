@@ -242,10 +242,10 @@ describe('Quiz distractors, Weak Spots, accented search, and resilient storage',
     const reimported = parseImportPayload(exported, DEFAULT_SETTINGS);
     expect(reimported.countries.ph?.capitalsCorrect).toBe(2);
     expect(() => parseImportPayload('{not valid json', DEFAULT_SETTINGS)).toThrow();
-    expect(() => parseImportPayload('null', DEFAULT_SETTINGS)).toThrow(/Invalid Atlas backup/);
-    expect(() => parseImportPayload('[]', DEFAULT_SETTINGS)).toThrow(/Invalid Atlas backup/);
-    expect(() => parseImportPayload('123', DEFAULT_SETTINGS)).toThrow(/Invalid Atlas backup/);
-    expect(() => parseImportPayload('{"unrelated":true}', DEFAULT_SETTINGS)).toThrow(/Invalid Atlas backup/);
+    expect(() => parseImportPayload('null', DEFAULT_SETTINGS)).toThrow(/Invalid Blandified backup/);
+    expect(() => parseImportPayload('[]', DEFAULT_SETTINGS)).toThrow(/Invalid Blandified backup/);
+    expect(() => parseImportPayload('123', DEFAULT_SETTINGS)).toThrow(/Invalid Blandified backup/);
+    expect(() => parseImportPayload('{"unrelated":true}', DEFAULT_SETTINGS)).toThrow(/Invalid Blandified backup/);
   });
 
   it('handles non-JSON HTTP 502 error bodies cleanly in Gist sync', async () => {

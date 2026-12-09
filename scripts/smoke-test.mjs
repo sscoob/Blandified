@@ -8,6 +8,21 @@ const PORT = 4179;
 const BASE_URL = `http://127.0.0.1:${PORT}/Blandified/`;
 const CDP_PORT = 9229;
 
+// Every new Blandified game: hub, every mode, in a phone-sized viewport.
+const GAME_MODES = {
+  elements: ['names', 'symbols', 'six', 'blitz-names', 'blitz-symbols', 'atomic-numbers', 'from-numbers', 'locate', 'flashcards', 'reference'],
+  monuments: ['names', 'photos', 'six', 'countries', 'blitz', 'flashcards', 'reference'],
+  cars: ['names', 'logos', 'six', 'countries', 'blitz', 'flashcards', 'reference'],
+};
+const GAME_ROUTES = Object.entries(GAME_MODES).flatMap(([game, modes]) => [
+  { name: `${game} hub`, hash: `#/g/${game}` },
+  ...modes.map((m) => ({
+    name: `${game} ${m}`,
+    hash: `#/g/${game}/${m === 'six' ? 'all' : 'level-1'}/${m}`,
+    zeroScroll: m !== 'reference',
+  })),
+]);
+
 function findBrowser() {
   const candidates = [
     'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
@@ -186,7 +201,8 @@ try {
   });
 
   const routesToTest = [
-    { name: 'Home', hash: '#/' },
+    { name: 'Blandified Home', hash: '#/' },
+    { name: 'Atlas Home', hash: '#/atlas' },
     { name: 'Level 1 Pack', hash: '#/pack/level-1' },
     { name: 'Capitals Hub', hash: '#/track/capitals' },
     { name: 'Geography Hub', hash: '#/track/geography' },
@@ -199,6 +215,7 @@ try {
     { name: 'Capitals Quiz', hash: '#/play/asia/capitals', zeroScroll: true },
     { name: 'Capitals Reverse', hash: '#/play/asia/capitals-reverse', zeroScroll: true },
     { name: 'Flashcards', hash: '#/play/oceania/flashcards', zeroScroll: true },
+    ...GAME_ROUTES,
     { name: 'Reference Atlas', hash: '#/play/all/atlas' },
   ];
 
@@ -502,8 +519,144 @@ try {
   if (!pinTapped) throw new Error('Clean tap on European microstate pin failed to register');
   console.log('SMOKE PASS: Map pan-vs-tap suppression, Reset Zoom, and microstate tap verified');
 
-  // Light Mode + Territories toggle E2E
+  // ===== Blandified games =====
   await navigate('#/');
+  await captureShot('blandified-home-dark.png');
+  const homeOk = await cdp.eval(`(() => {
+    const cards = [...document.querySelectorAll('[data-game-card]')].map(c => c.dataset.gameCard);
+    return cards.join(',') === 'atlas,elements,monuments,cars';
+  })()`);
+  if (!homeOk) throw new Error('Blandified home must list Atlas, Elements, Monuments, Cars');
+  await cdp.eval(`document.querySelector('[data-game-card="atlas"]').click()`);
+  await sleep(300);
+  if (!(await cdp.eval(`location.hash === '#/atlas' && document.body.innerText.includes('Mastered')`))) {
+    throw new Error('Atlas card did not open Atlas home');
+  }
+  await cdp.eval(`document.querySelector('button[aria-label="Back to Blandified"]').click()`);
+  await sleep(300);
+  if (!(await cdp.eval(`location.hash === '#/' || location.hash === ''`))) throw new Error('Atlas back did not return to Blandified');
+  console.log('SMOKE PASS: Blandified home lists 4 games and Atlas round-trips');
+
+  const gameQuizHelpers = `
+    const check = (c, m) => { if (!c) throw new Error(m); };
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    const choices = () => [...document.querySelectorAll('[data-choice]')];
+    const score = () => Number(document.querySelector('[data-quiz-score]').dataset.quizScore);
+    const lives = () => Number(document.querySelector('[aria-label$=" lives left"]').ariaLabel.split(' ')[0]);
+  `;
+  for (const [game, mode, shot] of [
+    ['elements', 'names', 'elements-names.png'],
+    ['elements', 'symbols', null],
+    ['elements', 'atomic-numbers', null],
+    ['elements', 'from-numbers', null],
+    ['monuments', 'names', 'monuments-names.png'],
+    ['monuments', 'photos', 'monuments-photos.png'],
+    ['monuments', 'countries', null],
+    ['cars', 'names', 'cars-names.png'],
+    ['cars', 'logos', 'cars-logos.png'],
+    ['cars', 'countries', null],
+  ]) {
+    await navigate(`#/g/${game}/level-1/${mode}`);
+    await sleep(250);
+    if (shot) await captureShot(shot);
+    await cdp.eval(`(async () => {
+      ${gameQuizHelpers}
+      for (let q = 0; q < 6; q++) {
+        const c = choices();
+        check(c.length === 4, '${game}/${mode}: expected 4 choices, got ' + c.length);
+        const labels = c.map(b => b.getAttribute('aria-label').replace(/^Choice \\d+: /, ''));
+        check(new Set(labels).size === 4, '${game}/${mode}: duplicate answers ' + labels.join('|'));
+        check(c.filter(b => b.dataset.correct === 'true').length === 1, '${game}/${mode}: need exactly one correct choice');
+        const before = score();
+        c.find(b => b.dataset.correct === 'true').click();
+        await wait(40);
+        check(score() === before + 1, '${game}/${mode}: correct tap did not score');
+        await wait(620);
+      }
+      const l = lives();
+      choices().find(b => b.dataset.correct !== 'true').click();
+      await wait(60);
+      check(lives() === l - 1, '${game}/${mode}: wrong tap did not cost a life');
+      check(/It's /.test(document.querySelector('main').innerText), '${game}/${mode}: wrong answer did not reveal the right one');
+      check(document.querySelector('[data-correct="true"]').className.includes('success-soft'), 'correct choice not highlighted green');
+    })()`);
+    console.log(`SMOKE PASS: ${game}/${mode} scoring, unique choices, wrong-answer feedback`);
+  }
+
+  // Elements: locate on the periodic table
+  await navigate('#/g/elements/level-1/locate');
+  await sleep(250);
+  await captureShot('elements-locate.png');
+  const locateOk = await cdp.eval(`(async () => {
+    ${gameQuizHelpers}
+    const cells = document.querySelectorAll('[data-periodic-table] [data-el]');
+    check(cells.length === 118, 'periodic table must render 118 cells, got ' + cells.length);
+    const name = document.querySelector('main').innerText.split('\\n').map(s => s.trim()).filter(Boolean)[1];
+    const cell = [...cells].find(b => b.getAttribute('aria-label') === name);
+    check(cell, 'no cell for ' + name);
+    const r = cell.getBoundingClientRect();
+    check(r.width >= 16 && r.right <= innerWidth, 'cells too small or off-screen: ' + r.width);
+    const heights = [...cells].map(b => b.getBoundingClientRect().height);
+    check(Math.min(...heights) >= 16 && Math.max(...heights) - Math.min(...heights) < 1.5, 'periodic table rows collapsed or uneven: ' + Math.min(...heights) + '..' + Math.max(...heights));
+    cell.click();
+    await wait(40);
+    return score() === 1;
+  })()`);
+  if (!locateOk) throw new Error('Locate on Table: tapping the right cell did not score');
+  console.log('SMOKE PASS: Elements locate-on-table scores a correct tap');
+
+  // Reference views open a detail sheet
+  await navigate('#/g/elements/all/reference');
+  await sleep(250);
+  await captureShot('elements-table.png');
+  await cdp.eval(`document.querySelector('[data-periodic-table] [data-el="fe"]').click()`);
+  await sleep(320);
+  await captureShot('elements-detail.png');
+  if (!(await cdp.eval(`document.querySelector('[role="dialog"]')?.innerText.includes('55.845')`))) {
+    throw new Error('Iron detail sheet missing atomic mass');
+  }
+  await cdp.eval(`document.querySelector('[role="dialog"] button[aria-label="Close"]').click()`);
+  await navigate('#/g/monuments/all/reference');
+  await sleep(500);
+  await captureShot('monuments-gallery.png');
+  await navigate('#/g/cars/all/reference');
+  await sleep(250);
+  await captureShot('cars-list.png');
+  console.log('SMOKE PASS: Reference views render and open details');
+
+  // Flashcards flip and rate
+  await navigate('#/g/cars/level-1/flashcards');
+  await sleep(250);
+  const flashOk = await cdp.eval(`(async () => {
+    const wait = (ms) => new Promise(r => setTimeout(r, ms));
+    const card = () => document.querySelector('[data-flashcard-flipped]');
+    card().click();
+    await wait(60);
+    if (card().dataset.flashcardFlipped !== 'true') return 'did not flip';
+    [...document.querySelectorAll('button')].find(b => b.textContent.includes('Got it')).click();
+    await wait(60);
+    return document.querySelector('header').innerText.includes('2 /') ? 'ok' : 'did not advance';
+  })()`);
+  if (flashOk !== 'ok') throw new Error('Game flashcards: ' + flashOk);
+  console.log('SMOKE PASS: Game flashcards flip, rate and advance');
+
+  // Progress persists across reload and shows on the home card
+  await sleep(400);
+  await cdp.send('Page.navigate', { url: BASE_URL });
+  await sleep(1200);
+  const persisted = await cdp.eval(`(() => {
+    const t = (id) => document.querySelector('[data-game-card="' + id + '"]').innerText;
+    return [t('elements'), t('monuments'), t('cars')];
+  })()`);
+  for (const text of persisted) {
+    if (/\n0\//.test(text) || !/[1-9]\d*\/\d+/.test(text)) {
+      throw new Error('Game progress did not persist after reload: ' + JSON.stringify(persisted));
+    }
+  }
+  console.log('SMOKE PASS: Game progress persists after reload', JSON.stringify(persisted.map((t) => t.split('\n').pop())));
+
+  // Light Mode + Territories toggle E2E
+  await navigate('#/atlas');
   await captureShot('home-dark.png');
   const lightAndTerritoriesOk = await cdp.eval(`(async () => {
     document.querySelector('button[aria-label="Open Settings"]')?.click();
@@ -522,6 +675,12 @@ try {
     throw new Error('Light mode or Territories toggle (195 -> 230) failed');
   }
   console.log('SMOKE PASS: Light Mode + Territories toggle (195 -> 230) verified');
+  await navigate('#/');
+  await captureShot('blandified-home-light.png');
+  await navigate('#/g/elements/all/reference');
+  await captureShot('elements-table-light.png');
+  await navigate('#/g/cars/level-1/names');
+  await captureShot('cars-names-light.png');
 
   // Zero console errors, zero uncaught exceptions, zero HTTP >= 400
   const pageErrors = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');

@@ -26,10 +26,10 @@ export default defineConfig({
       includeAssets: [],
       includeManifestIcons: false,
       manifest: {
-        name: 'Atlas — World Flags & Geography',
-        short_name: 'Atlas',
+        name: 'Blandified',
+        short_name: 'Blandified',
         description:
-          'Minimalist offline-first mastery trainer for all 195 world country flags, capitals, and geography.',
+          'Free offline learning games: world flags and geography, chemical elements, famous monuments and car logos.',
         start_url: BASE_PATH,
         scope: BASE_PATH,
         display: 'standalone',
@@ -58,7 +58,7 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,json}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,json,webp}'],
         maximumFileSizeToCacheInBytes: 6 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         clientsClaim: true,

@@ -82,9 +82,12 @@ export interface AppSettings {
   lastGistSync: number;
 }
 
+import type { GameProgress } from './games/types.ts';
+
 export interface PersistedData {
   version: number;
   countries: Record<string, CountryProgress>;
   modes: Record<string, ModeBest>; // key: `${packId}:${modeId}`
   settings: AppSettings;
+  games: Record<string, GameProgress>; // Blandified games other than Atlas, keyed by game id
 }

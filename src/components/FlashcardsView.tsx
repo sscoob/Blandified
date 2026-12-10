@@ -280,8 +280,8 @@ export function FlashcardsView({
   if (deck.length === 0) {
     return (
       <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
-        <div className="mx-auto flex h-full w-full max-w-md flex-col justify-between px-4 safe-top safe-bottom">
-          <header className="flex items-center justify-between pt-1">
+        <div className="mx-auto flex h-full w-full max-w-md flex-col justify-between px-4 safe-bottom">
+          <header className="sticky-header -mx-4 flex shrink-0 items-center justify-between px-4 pb-2">
             <button
               type="button"
               onClick={onBack}
@@ -318,8 +318,8 @@ export function FlashcardsView({
   if (done || !card) {
     return (
       <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
-        <div className="mx-auto flex h-full w-full max-w-md flex-col justify-between px-4 safe-top safe-bottom">
-          <header className="flex items-center justify-between pt-1">
+        <div className="mx-auto flex h-full w-full max-w-md flex-col justify-between px-4 safe-bottom">
+          <header className="sticky-header -mx-4 flex shrink-0 items-center justify-between px-4 pb-2">
             <button
               type="button"
               onClick={onBack}
@@ -375,9 +375,9 @@ export function FlashcardsView({
 
   return (
     <div className="app-viewport flex w-full flex-col bg-[var(--bg)] text-[var(--text)]">
-      <div className="mx-auto flex h-full w-full max-w-xl flex-col px-4 safe-top safe-bottom">
+      <div className="mx-auto flex h-full w-full max-w-xl flex-col px-4 safe-bottom">
         {/* Top Bar */}
-        <header className="flex shrink-0 items-center justify-between gap-2 pb-2">
+        <header className="sticky-header -mx-4 flex shrink-0 items-center justify-between gap-2 px-4 pb-2">
           <button
             type="button"
             onClick={onBack}

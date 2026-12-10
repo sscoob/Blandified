@@ -198,6 +198,9 @@ try {
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
   await cdp.send('Network.enable');
+  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "Object.defineProperty(navigator, 'standalone', { value: true });",
+  });
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 390,
     height: 844,
@@ -230,6 +233,22 @@ try {
 
   await cdp.send('Page.navigate', { url: BASE_URL });
   await sleep(900);
+  if (await cdp.eval(`Boolean(document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'))`)) {
+    throw new Error('The PWA must use the system status-bar style to avoid iOS top-edge blur');
+  }
+
+  const readHeader = `(() => {
+    const header = document.querySelector('header');
+    if (!header) return null;
+    const style = getComputedStyle(header);
+    return {
+      solid: style.backgroundColor === getComputedStyle(document.documentElement).backgroundColor,
+      clear: style.filter === 'none' && style.backdropFilter === 'none',
+      pinned: style.position === 'sticky' && style.top === '0px',
+      padding: parseFloat(style.paddingTop),
+      top: header.getBoundingClientRect().top,
+    };
+  })()`;
 
   for (const r of routesToTest) {
     await cdp.eval(`window.location.hash = ${JSON.stringify(r.hash)}`);
@@ -266,6 +285,10 @@ try {
       throw new Error(`Map Identify must show at most 1 microstate pin, got ${metrics.microPins}`);
     }
     if (metrics.invalidPaths) throw new Error(`Route "${r.name}" rendered invalid SVG path data`);
+    const header = await cdp.eval(readHeader);
+    if (!header?.solid || !header.clear || !header.pinned || header.padding !== 10) {
+      throw new Error(`Route "${r.name}" needs a solid, filter-free header flush with the top edge: ${JSON.stringify(header)}`);
+    }
     console.log(
       `SMOKE PASS: ${r.name.padEnd(18)} | text=${metrics.textLen} | svgs=${metrics.svgs} | pins=${metrics.microPins} | height=${metrics.scrollY}/${metrics.innerHeight}`,
     );
@@ -283,6 +306,25 @@ try {
     fs.writeFileSync(path.join(artifactsDir, filename), Buffer.from(data, 'base64'));
   };
 
+  // A previously installed iOS icon can retain time-of-install status-bar settings.
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47 } });
+  for (const [hash, shot] of [
+    ['#/', 'ios-legacy-home.png'],
+    ['#/atlas', null],
+    ['#/play/oceania/flashcards', null],
+    ['#/g/elements', null],
+    ['#/g/cars/level-1/names', 'ios-legacy-quiz.png'],
+  ]) {
+    await navigate(hash);
+    const header = await cdp.eval(readHeader);
+    if (!header?.solid || !header.clear || header.top !== 0 || header.padding < 106) {
+      throw new Error(`Legacy iOS top inset leaves controls inside the blur zone on ${hash}: ${JSON.stringify(header)}`);
+    }
+    if (shot) await captureShot(shot);
+  }
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0 } });
+  console.log('SMOKE PASS: Legacy installed iOS insets keep controls below the top-edge blur zone');
+
   const quizHelpers = `
     const choices = () => [...document.querySelectorAll('[data-choice-code]')];
     const codes = () => choices().map(button => button.dataset.choiceCode);
@@ -293,6 +335,7 @@ try {
   `;
 
   // Atlas search input >= 16px (prevents iOS Safari auto-zoom)
+  await navigate('#/play/all/atlas');
   const atlasFontSize = await cdp.eval(
     `parseFloat(getComputedStyle(document.querySelector('input[type="search"]')).fontSize)`,
   );
@@ -801,6 +844,8 @@ try {
   }
   console.log('SMOKE PASS: Light Mode + Territories toggle (195 -> 230) verified');
   await navigate('#/');
+  const lightHeader = await cdp.eval(readHeader);
+  if (!lightHeader?.solid || !lightHeader.clear) throw new Error('Light mode header must stay solid and filter-free');
   const resumeTitleFits = await cdp.eval(`(() => {
     const title = document.querySelector('[data-resume-title]');
     return title?.textContent.includes('Flashcards') && title.scrollWidth <= title.clientWidth;

@@ -203,9 +203,8 @@ export function SettingsModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="flex shrink-0 items-center justify-between px-5 py-4 backdrop-blur-xl"
+          className="flex shrink-0 items-center justify-between bg-[var(--bg)] px-5 py-4"
           style={{
-            backgroundColor: 'var(--header-bg)',
             borderBottom: '1px solid var(--border)',
           }}
         >

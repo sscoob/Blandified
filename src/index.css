@@ -2,7 +2,6 @@
 
 :root {
   --bg: #09090b;
-  --header-bg: rgba(9, 9, 11, 0.82);
   --surface: #131317;
   --surface-active: #1c1c22;
   --surface-subtle: #101014;
@@ -45,7 +44,6 @@
 
 html.light {
   --bg: #f8f8fa;
-  --header-bg: rgba(248, 248, 250, 0.84);
   --surface: #ffffff;
   --surface-active: #f1f1f5;
   --surface-subtle: #f3f3f7;
@@ -147,24 +145,24 @@ input:focus-visible {
   font-variant-numeric: tabular-nums;
 }
 
-.safe-top {
-  padding-top: max(env(safe-area-inset-top, 0px), 12px);
-}
-
 .safe-bottom {
   padding-bottom: max(env(safe-area-inset-bottom, 0px), 14px);
 }
 
-/* Frosted sticky header extending seamlessly under iOS status bar / Dynamic Island */
 .sticky-header {
+  --top-inset: env(safe-area-inset-top, 0px);
   position: sticky;
   top: 0;
   z-index: 30;
-  background-color: var(--header-bg);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
+  background-color: var(--bg);
   border-bottom: 1px solid var(--border);
-  padding-top: max(env(safe-area-inset-top, 0px), 10px);
+  padding-top: max(var(--top-inset), 10px);
+}
+
+.ios-standalone .sticky-header {
+  /* Older Home Screen installs can keep a blur that extends 105px from the top.
+     A positive notch inset identifies the overlapping layout. A zero inset keeps normal spacing. */
+  padding-top: max(10px, var(--top-inset), min(106px, calc(6 * var(--top-inset))));
 }
 
 .weak-spots-banner {

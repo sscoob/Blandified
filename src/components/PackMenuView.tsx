@@ -139,7 +139,6 @@ export function PackMenuView({
 
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
-      {/* Frosted Sticky Header */}
       <header className="sticky-header w-full">
         <div className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3">
           <div className="flex items-center gap-2.5">

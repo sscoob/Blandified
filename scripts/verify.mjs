@@ -232,6 +232,7 @@ if (!DATA_ONLY) {
   // Verify dist/index.html base path and Apple meta tags
   const indexHtml = fs.readFileSync(path.join(DIST, 'index.html'), 'utf8');
   assert(indexHtml.includes('apple-mobile-web-app-capable'), 'Missing apple-mobile-web-app-capable');
+  assert(!indexHtml.includes('apple-mobile-web-app-status-bar-style'), 'Use the system status-bar style to avoid iOS top-edge blur');
   assert(indexHtml.includes('viewport-fit=cover'), 'Missing viewport-fit=cover');
   assert(indexHtml.includes(`${BASE_PATH}apple-touch-icon.png`), `index.html missing ${BASE_PATH}apple-touch-icon.png`);
   assert(indexHtml.includes(`${BASE_PATH}manifest.webmanifest`), `index.html missing ${BASE_PATH}manifest.webmanifest`);

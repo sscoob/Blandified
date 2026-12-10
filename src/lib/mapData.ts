@@ -127,6 +127,7 @@ const REGION_FIT_SPECS: Record<MapRegion, RegionFitSpec> = {
       [14.5, 35.4],  // Malta
       [41.5, 41.0],  // Eastern Black Sea / European Russia
       [31.0, 71.1],  // Northern mainland Norway / Finland
+      [20.3, 81.0],  // Northern Svalbard
     ],
   },
   Asia: {

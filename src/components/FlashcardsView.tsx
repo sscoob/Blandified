@@ -11,7 +11,7 @@ import {
 import { flagUrl } from '../data/countries';
 import { evaluateSwipeRelease, getSwipeTintDirection, getSwipeTintStrength, isTapGesture } from '../lib/gestures';
 import { buildPrioritizedQueue } from '../lib/quiz';
-import { playSound } from '../lib/sound';
+import { haptic, playSound } from '../lib/sound';
 import type { Country, CountryProgress } from '../types';
 import { Flag } from './Flag';
 import { MapView } from './MapView';
@@ -146,6 +146,7 @@ export function FlashcardsView({
     ratingTimerRef.current = window.setTimeout(() => {
       onRateCard(card.code, known);
       playSound(known ? 'correct' : 'wrong', soundEnabled);
+      haptic(known ? 'success' : 'error');
       if (known) setKnownCount((n) => n + 1);
       else setLearningCount((n) => n + 1);
       setFlipped(false);
@@ -153,6 +154,10 @@ export function FlashcardsView({
       ratingTimerRef.current = null;
     }, duration);
   };
+
+  // keyboard handler must always call the newest `rate` without re-binding the listener every render
+  const rateRef = useRef(rate);
+  rateRef.current = rate;
 
   const restart = () => {
     resetMotion();
@@ -262,15 +267,15 @@ export function FlashcardsView({
       }
       if (e.key === 'ArrowRight') {
         e.preventDefault();
-        rate(true);
+        rateRef.current(true);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        rate(false);
+        rateRef.current(false);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [paused, done, card]);
 
   if (deck.length === 0) {
     return (

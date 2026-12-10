@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AtlasView } from './components/AtlasView';
 import { BlandifiedHome } from './components/BlandifiedHome';
-import { applyItemResult, emptyGameProgress, gameModeKey, getPackItems, isItemMastered, mergeModeBest } from './games/engine';
+import { applyItemResult, emptyGameProgress, gameModeKey, getPackItems, mergeModeBest } from './games/engine';
 import { GameFlashcardsView } from './games/GameFlashcardsView';
 import { GameHubView } from './games/GameHubView';
 import { GameQuizView, type SessionStats } from './games/GameQuizView';
@@ -14,8 +14,11 @@ import { PackMenuView } from './components/PackMenuView';
 import { QuizView } from './components/QuizView';
 import { SettingsModal } from './components/SettingsModal';
 import { getActiveCountries } from './data/countries';
+import { clearResume, readResume, saveResume, type ResumePoint } from './lib/resume';
+import { primeSound, setHapticsEnabled } from './lib/sound';
 import {
   getPackCountries,
+  isCountryMastered,
   modeKey,
   PACK_BY_ID,
   PACK_MODES,
@@ -50,7 +53,7 @@ const VALID_MODES = new Set<string>([
 ]);
 
 function parseHash(hash: string): Route {
-  const clean = hash.replace(/^#\/?/, '').trim();
+  const clean = hash.replace(/^#\/?/, '').trim().replace(/\/+$/, '');
   if (!clean) return { view: 'home' };
   const parts = clean.split('/');
   if (parts[0] === 'atlas' && parts.length === 1) return { view: 'atlas' };
@@ -59,19 +62,20 @@ function parseHash(hash: string): Route {
     if (!game) return { view: 'home' };
     const validPack = (p: string | undefined) =>
       p !== undefined && (p === 'weak-spots' || game.packs.some((x) => x.id === p));
-    if (parts[2] && parts[3] && validPack(parts[2]) && game.modes.some((m) => m.id === parts[3])) {
+    if (parts.length === 4 && parts[2] && parts[3] && validPack(parts[2]) && game.modes.some((m) => m.id === parts[3])) {
       return { view: 'game-play', gameId: game.id, packId: parts[2], modeId: parts[3] };
     }
     return { view: 'game', gameId: game.id, packId: validPack(parts[2]) ? (parts[2] as string) : null };
   }
-  if (parts[0] === 'pack' && parts[1] && PACK_BY_ID.has(parts[1] as PackId)) {
+  if (parts[0] === 'pack' && parts.length === 2 && parts[1] && PACK_BY_ID.has(parts[1] as PackId)) {
     return { view: 'pack', packId: parts[1] as PackId };
   }
-  if (parts[0] === 'track' && (parts[1] === 'capitals' || parts[1] === 'geography')) {
+  if (parts[0] === 'track' && parts.length === 2 && (parts[1] === 'capitals' || parts[1] === 'geography')) {
     return { view: 'track', track: parts[1] };
   }
   if (
     parts[0] === 'play' &&
+    parts.length === 3 &&
     parts[1] &&
     parts[2] &&
     PACK_BY_ID.has(parts[1] as PackId) &&
@@ -95,28 +99,18 @@ function navigateHash(path: string): void {
 
 const EMPTY_GAME: GameProgress = { items: {}, modes: {} };
 
-function mergeGames(
-  loaded: Record<string, GameProgress>,
-  early: Record<string, GameProgress>,
-): Record<string, GameProgress> {
-  const out = { ...loaded };
-  for (const [id, g] of Object.entries(early)) {
-    const base = out[id] ?? EMPTY_GAME;
-    out[id] = { items: { ...base.items, ...g.items }, modes: { ...base.modes, ...g.modes } };
-  }
-  return out;
-}
-
 export function App() {
   const [data, setData] = useState<PersistedData>(() => createEmptyData());
   const [hydrated, setHydrated] = useState(false);
   const [storagePersisted, setStoragePersisted] = useState(false);
   const [route, setRoute] = useState<Route>(() => parseHash(window.location.hash));
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [resume, setResume] = useState<ResumePoint | null>(() => readResume());
   const latestDataRef = useRef<PersistedData>(data);
   latestDataRef.current = data;
-  const mutatedBeforeHydrateRef = useRef(false);
+  const submittedDataRef = useRef<PersistedData | null>(null);
   const lastHubHashRef = useRef<string | null>(null);
+  const [progressRevision, setProgressRevision] = useState(0);
 
   // Hydrate persisted progress from IndexedDB and request iOS/WebKit persistent storage
   useEffect(() => {
@@ -125,17 +119,8 @@ export function App() {
       .catch(() => createEmptyData())
       .then((loaded) => {
         if (!active) return;
-        setData((prev) => {
-          if (!mutatedBeforeHydrateRef.current) return loaded;
-          // Preserve any user mutation made during the async IDB startup window
-          return {
-            version: loaded.version,
-            countries: { ...loaded.countries, ...prev.countries },
-            modes: { ...loaded.modes, ...prev.modes },
-            settings: prev.settings,
-            games: mergeGames(loaded.games, prev.games),
-          };
-        });
+        submittedDataRef.current = loaded;
+        setData(loaded);
         setHydrated(true);
       });
     void requestPersistentStorage().then((granted) => {
@@ -146,17 +131,21 @@ export function App() {
     };
   }, []);
 
-  // Persist changes immediately after initial hydration
+  const saveIfChanged = useCallback((next: PersistedData) => {
+    if (submittedDataRef.current === next) return;
+    submittedDataRef.current = next;
+    void savePersistedData(next);
+  }, []);
+
   useEffect(() => {
-    if (!hydrated) return;
-    void savePersistedData(data);
-  }, [data, hydrated]);
+    if (hydrated) saveIfChanged(data);
+  }, [data, hydrated, saveIfChanged]);
 
   // Flush persistence on app backgrounding / pagehide (critical for iOS standalone PWA)
   useEffect(() => {
     if (!hydrated) return;
     const flush = () => {
-      void savePersistedData(latestDataRef.current);
+      saveIfChanged(latestDataRef.current);
     };
     const onVisibility = () => {
       if (document.visibilityState === 'hidden') flush();
@@ -167,7 +156,7 @@ export function App() {
       window.removeEventListener('pagehide', flush);
       document.removeEventListener('visibilitychange', onVisibility);
     };
-  }, [hydrated]);
+  }, [hydrated, saveIfChanged]);
 
   // Sync theme class and mobile status bar theme-color meta tag
   useEffect(() => {
@@ -181,9 +170,22 @@ export function App() {
     }
   }, [data.settings.theme]);
 
+  // Mirror the Haptics preference once, then let answers call haptic() without prop-drilling.
+  useEffect(() => {
+    setHapticsEnabled(data.settings.hapticsEnabled);
+  }, [data.settings.hapticsEnabled]);
+
+  // Unlock Web Audio on the first gesture even while sound is still muted.
+  useEffect(() => {
+    primeSound();
+  }, []);
+
   // Listen to hash changes (supports browser & iOS swipe-back seamlessly)
   useEffect(() => {
-    const onHash = () => setRoute(parseHash(window.location.hash));
+    const onHash = () => {
+      setSettingsOpen(false);
+      setRoute(parseHash(window.location.hash));
+    };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
   }, []);
@@ -209,7 +211,7 @@ export function App() {
       lastHubHashRef.current = `track/${route.track}`;
     } else if (route.view === 'pack') {
       lastHubHashRef.current = `pack/${route.packId}`;
-    } else if (route.view === 'home' || route.view === 'atlas') {
+    } else if (route.view !== 'play') {
       lastHubHashRef.current = null;
     }
   }, [route]);
@@ -234,7 +236,6 @@ export function App() {
   ]);
 
   const handleUpdateSettings = useCallback((patch: Partial<AppSettings>) => {
-    mutatedBeforeHydrateRef.current = true;
     setData((prev) => ({
       ...prev,
       settings: { ...prev.settings, ...patch },
@@ -242,7 +243,6 @@ export function App() {
   }, []);
 
   const handleRecordAnswer = useCallback((code: string, correct: boolean, modeId?: ScoredModeId) => {
-    mutatedBeforeHydrateRef.current = true;
     const track: AnswerTrack =
       modeId === 'capitals' || modeId === 'capitals-reverse'
         ? 'capitals'
@@ -270,7 +270,6 @@ export function App() {
         starred: boolean;
       },
     ) => {
-      mutatedBeforeHydrateRef.current = true;
       const key = modeKey(packId, modeId);
       setData((prev) => {
         const cur = prev.modes[key];
@@ -295,7 +294,6 @@ export function App() {
 
   const handleResetPack = useCallback(
     (packId: PackId, countryCodes: readonly string[]) => {
-      mutatedBeforeHydrateRef.current = true;
       const codeSet = new Set(countryCodes);
       setData((prev) => {
         const nextCountries = { ...prev.countries };
@@ -315,11 +313,18 @@ export function App() {
   );
 
   const handleResetAll = useCallback(() => {
-    mutatedBeforeHydrateRef.current = true;
+    clearResume();
+    setResume(null);
+    setProgressRevision((revision) => revision + 1);
     setData((prev) => ({
       ...createEmptyData(),
       settings: prev.settings,
     }));
+  }, []);
+
+  const replaceData = useCallback((next: PersistedData) => {
+    setData(next);
+    setProgressRevision((revision) => revision + 1);
   }, []);
 
   const openPack = useCallback((packId: PackId) => navigateHash(`pack/${packId}`), []);
@@ -332,7 +337,6 @@ export function App() {
   const lastGamePackRef = useRef<Partial<Record<GameId, string>>>({});
 
   const updateGame = useCallback((gameId: GameId, fn: (g: GameProgress) => GameProgress) => {
-    mutatedBeforeHydrateRef.current = true;
     setData((prev) => ({
       ...prev,
       games: { ...prev.games, [gameId]: fn(prev.games[gameId] ?? emptyGameProgress()) },
@@ -368,7 +372,7 @@ export function App() {
 
   const atlasMastered = useMemo(() => {
     let n = 0;
-    for (const c of activeCountries) if (isItemMastered(data.countries[c.code])) n++;
+    for (const c of activeCountries) if (isCountryMastered(data.countries[c.code])) n++;
     return n;
   }, [activeCountries, data.countries]);
 
@@ -379,12 +383,104 @@ export function App() {
   const gameProgress = gameRoute ? (data.games[gameRoute.gameId] ?? EMPTY_GAME) : EMPTY_GAME;
   const gamePackItems = useMemo(
     () => (game ? getPackItems(game, gamePackId, gameProgress.items) : []),
-    // Weak Spots must refresh as answers land; other packs stay stable for the whole session.
-    [game, gamePackId, gamePackId === 'weak-spots' && route.view === 'game' ? gameProgress.items : null],
+    // The session freezes its own queue. Keep the source current for replay and restores.
+    [game, gamePackId, gamePackId === 'weak-spots' ? gameProgress.items : null],
   );
   useEffect(() => {
     if (gameRoute) lastGamePackRef.current[gameRoute.gameId] = gamePackId;
   }, [gameRoute, gamePackId]);
+
+  // Remember the latest playable session so both homes can offer a one-tap Continue.
+  useEffect(() => {
+    if (!hydrated) return;
+    let point: { path: string; title: string; mode: string } | null = null;
+    if (route.view === 'play' && route.modeId !== 'atlas' && packCountries.length > 0) {
+      const meta = PACK_BY_ID.get(route.packId);
+      const mode = PACK_MODES.find((m) => m.id === route.modeId);
+      point = {
+        path: `play/${route.packId}/${route.modeId}`,
+        title: meta?.title ?? 'Atlas',
+        mode: route.modeId === 'capitals-reverse' ? 'Capital → Country' : (mode?.title ?? route.modeId),
+      };
+    } else if (route.view === 'game-play' && game) {
+      const mode = game.modes.find((m) => m.id === route.modeId);
+      if (!mode || mode.kind === 'reference' || gamePackItems.length === 0) return;
+      const packTitle =
+        route.packId === 'weak-spots'
+          ? 'Weak Spots'
+          : (game.packs.find((p) => p.id === route.packId)?.title ?? 'All');
+      point = {
+        path: `g/${game.id}/${route.packId}/${route.modeId}`,
+        title: `${game.title} · ${packTitle}`,
+        mode: mode.title,
+      };
+    }
+    if (!point) return;
+    const saved = saveResume(point);
+    if (saved) setResume(saved);
+  }, [hydrated, route, game, packCountries.length > 0, gamePackItems.length > 0]);
+
+  const openResume = useCallback((path: string) => navigateHash(path), []);
+  const dismissResume = useCallback(() => {
+    clearResume();
+    setResume(null);
+  }, []);
+
+  const routeKey =
+    route.view === 'home'
+      ? 'home'
+      : route.view === 'atlas'
+        ? 'atlas'
+        : route.view === 'game'
+          ? `game:${route.gameId}`
+          : route.view === 'game-play'
+            ? `game:${route.gameId}:${route.packId}:${route.modeId}`
+            : route.view === 'track'
+              ? `track:${route.track}`
+              : route.view === 'pack'
+                ? `pack:${route.packId}`
+                : `play:${route.packId}:${route.modeId}`;
+
+  // Every screen starts at the top; hash navigation otherwise inherited the previous scroll offset.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [routeKey]);
+
+  // Keep the browser/PWA title in sync with the current screen.
+  let pageTitle = 'Blandified';
+  if (route.view === 'atlas') pageTitle = 'Atlas · Blandified';
+  else if (route.view === 'game' && game) pageTitle = `${game.title} · Blandified`;
+  else if (route.view === 'game-play' && game) {
+    const mode = game.modes.find((m) => m.id === route.modeId);
+    pageTitle = `${mode?.title ?? 'Play'} · ${game.title} · Blandified`;
+  } else if (route.view === 'track') {
+    pageTitle = `${route.track === 'capitals' ? 'Capitals' : 'World Geography'} · Atlas · Blandified`;
+  } else if (route.view === 'pack') {
+    pageTitle = `${PACK_BY_ID.get(route.packId)?.title ?? 'Pack'} · Atlas · Blandified`;
+  } else if (route.view === 'play') {
+    const mode = PACK_MODES.find((m) => m.id === route.modeId);
+    pageTitle = `${mode?.title ?? 'Play'} · ${PACK_BY_ID.get(route.packId)?.title ?? 'Atlas'} · Blandified`;
+  }
+  useEffect(() => {
+    document.title = pageTitle;
+  }, [pageTitle]);
+
+  const resumeRoute = resume ? parseHash(resume.path) : null;
+  let playableResume = null;
+  if (resumeRoute?.view === 'play' && resumeRoute.modeId !== 'atlas' &&
+      getPackCountries(resumeRoute.packId, activeCountries, data.countries).length > 0) {
+    playableResume = resume;
+  } else if (resumeRoute?.view === 'game-play') {
+    const resumeGame = GAME_BY_ID.get(resumeRoute.gameId);
+    if (resumeGame?.modes.some((m) => m.id === resumeRoute.modeId && m.kind !== 'reference') &&
+        getPackItems(resumeGame, resumeRoute.packId, data.games[resumeGame.id]?.items ?? {}).length > 0) {
+      playableResume = resume;
+    }
+  }
+
+  if (!hydrated) {
+    return <main className="grid min-h-dvh place-items-center text-sm text-[var(--text-muted)]" aria-busy="true">Loading progress…</main>;
+  }
 
   let screen: React.ReactNode = null;
 
@@ -394,6 +490,9 @@ export function App() {
         atlasMastered={atlasMastered}
         atlasTotal={activeCountries.length}
         games={data.games}
+        resume={playableResume}
+        onOpenResume={openResume}
+        onDismissResume={dismissResume}
         onOpenAtlas={() => navigateHash('atlas')}
         onOpenGame={(id) => navigateHash(`g/${id}`)}
         onOpenSettings={() => setSettingsOpen(true)}
@@ -462,6 +561,9 @@ export function App() {
         activeCountries={activeCountries}
         progressMap={data.countries}
         modesMap={data.modes}
+        resume={playableResume?.path.startsWith('play/') ? playableResume : null}
+        onOpenResume={openResume}
+        onDismissResume={dismissResume}
         onOpenPack={openPack}
         onOpenCapitalsTrack={() => navigateHash('track/capitals')}
         onOpenGeoTrack={() => navigateHash('track/geography')}
@@ -547,24 +649,9 @@ export function App() {
     }
   }
 
-  const routeKey =
-    route.view === 'home'
-      ? 'home'
-      : route.view === 'atlas'
-        ? 'atlas'
-        : route.view === 'game'
-          ? `game:${route.gameId}`
-          : route.view === 'game-play'
-            ? `game:${route.gameId}:${route.packId}:${route.modeId}`
-            : route.view === 'track'
-        ? `track:${route.track}`
-        : route.view === 'pack'
-          ? `pack:${route.packId}`
-          : `play:${route.packId}:${route.modeId}`;
-
   return (
     <>
-      <div key={routeKey} className="view-enter min-h-full">
+      <div key={`${routeKey}:${progressRevision}`} className="view-enter min-h-full" inert={settingsOpen}>
         {screen}
       </div>
       {settingsOpen && (
@@ -573,10 +660,7 @@ export function App() {
           storagePersisted={storagePersisted}
           onClose={() => setSettingsOpen(false)}
           onUpdateSettings={handleUpdateSettings}
-          onReplaceData={(next) => {
-            mutatedBeforeHydrateRef.current = true;
-            setData(next);
-          }}
+          onReplaceData={replaceData}
           onResetAll={handleResetAll}
         />
       )}

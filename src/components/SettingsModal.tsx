@@ -18,6 +18,7 @@ import {
   syncPullGist,
   syncPushGist,
 } from '../lib/storage';
+import { useFocusTrap } from '../lib/useFocusTrap';
 import type { AppSettings, PersistedData } from '../types';
 
 interface SettingsModalProps {
@@ -78,10 +79,16 @@ export function SettingsModal({
 }: SettingsModalProps) {
   const { settings } = data;
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement | null>(null);
+  const closeBtnRef = useRef<HTMLButtonElement | null>(null);
   const [statusMsg, setStatusMsg] = useState<{ kind: 'ok' | 'err'; text: string } | null>(null);
   const [gistOpen, setGistOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [confirmResetAll, setConfirmResetAll] = useState(false);
+  const backupBusy = syncing || importing;
+
+  useFocusTrap(dialogRef, true, closeBtnRef);
 
   const handleExport = () => {
     const json = buildExportPayload(data);
@@ -90,38 +97,51 @@ export function SettingsModal({
     const a = document.createElement('a');
     a.href = url;
     a.download = `blandified-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.rel = 'noopener';
+    document.body.appendChild(a);
     a.click();
-    URL.revokeObjectURL(url);
+    a.remove();
+    // WebKit cancels the download when the object URL is revoked in the same tick.
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     setStatusMsg({ kind: 'ok', text: 'Exported progress JSON backup.' });
   };
 
   const handleImportFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!file || backupBusy) return;
+    setImporting(true);
+    setConfirmResetAll(false);
     try {
       const text = await file.text();
+      if (!dialogRef.current) return;
       const imported = parseImportPayload(text, settings);
       onReplaceData(imported);
       setStatusMsg({
         kind: 'ok',
-        text: `Imported progress (${Object.keys(imported.countries).length} countries).`,
+        text: 'Restored Blandified progress from your backup.',
       });
     } catch (err) {
-      const isJsonError =
-        err instanceof SyntaxError ||
-        (err instanceof Error && err.message.toLowerCase().includes('json'));
+      const message = err instanceof Error ? err.message : '';
+      const isJsonError = err instanceof SyntaxError || /json/i.test(message);
+      const isFormatError = message.startsWith('Invalid Blandified backup');
       setStatusMsg({
         kind: 'err',
         text: isJsonError
-          ? "That file doesn't look like a valid Blandified backup (bad JSON)."
-          : "Could not read the backup file. Make sure it's a Blandified JSON export.",
+          ? "That file isn't valid JSON. Pick a backup exported from Blandified."
+          : isFormatError
+            ? 'That file is not a Blandified backup. Pick the JSON export made in Settings.'
+            : "Could not read the backup file. Make sure it's a Blandified JSON export.",
       });
+    } finally {
+      setImporting(false);
     }
   };
 
   const handleGistPush = async () => {
+    if (backupBusy) return;
     setSyncing(true);
+    setConfirmResetAll(false);
     setStatusMsg(null);
     try {
       const { gistId } = await syncPushGist(data, settings.gistToken, settings.gistId);
@@ -143,10 +163,13 @@ export function SettingsModal({
   };
 
   const handleGistPull = async () => {
+    if (backupBusy) return;
     setSyncing(true);
+    setConfirmResetAll(false);
     setStatusMsg(null);
     try {
       const pulled = await syncPullGist(settings.gistToken, settings.gistId, settings);
+      if (!dialogRef.current) return;
       pulled.settings.lastGistSync = Date.now();
       onReplaceData(pulled);
       setStatusMsg({ kind: 'ok', text: 'Restored progress from private Gist.' });
@@ -171,9 +194,11 @@ export function SettingsModal({
       onClick={onClose}
     >
       <div
+        ref={dialogRef}
         role="dialog"
         aria-modal="true"
         aria-labelledby="settings-modal-title"
+        tabIndex={-1}
         className="surface-static animate-sheet-up flex max-h-[88dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-3xl sm:rounded-3xl"
         onClick={(e) => e.stopPropagation()}
       >
@@ -188,6 +213,7 @@ export function SettingsModal({
             Settings
           </h2>
           <button
+            ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close Settings"
@@ -246,6 +272,12 @@ export function SettingsModal({
               onToggle={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })}
             />
             <ToggleRow
+              title="Haptics"
+              subtitle="Short vibration on correct and wrong answers (phones that support it)"
+              checked={settings.hapticsEnabled}
+              onToggle={() => onUpdateSettings({ hapticsEnabled: !settings.hapticsEnabled })}
+            />
+            <ToggleRow
               title="Atlas: Flag Hint in Locate on Map"
               subtitle="Show country flag beside name while locating on the map"
               checked={settings.showFlagInMapLocate}
@@ -283,7 +315,8 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="btn-press flex items-center justify-center gap-2 rounded-xl bg-[var(--surface-subtle)] py-2.5 text-xs font-medium text-[var(--text)]"
+                disabled={backupBusy}
+                className="btn-press flex items-center justify-center gap-2 rounded-xl bg-[var(--surface-subtle)] py-2.5 text-xs font-medium text-[var(--text)] disabled:opacity-50"
                 style={{ border: '1px solid var(--border-card)' }}
               >
                 <Upload className="h-3.5 w-3.5" strokeWidth={1.9} />
@@ -305,6 +338,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={() => setGistOpen((o) => !o)}
+                aria-expanded={gistOpen}
                 className="flex w-full items-center justify-between text-left"
               >
                 <div>
@@ -326,6 +360,8 @@ export function SettingsModal({
                 <div className="mt-3 flex flex-col gap-2.5">
                   <input
                     type="password"
+                    aria-label="GitHub Personal Access Token"
+                    disabled={backupBusy}
                     value={settings.gistToken}
                     onChange={(e) => onUpdateSettings({ gistToken: e.target.value })}
                     placeholder="GitHub Personal Access Token (gist scope)"
@@ -335,6 +371,8 @@ export function SettingsModal({
                   />
                   <input
                     type="text"
+                    aria-label="Gist ID"
+                    disabled={backupBusy}
                     value={settings.gistId}
                     onChange={(e) => onUpdateSettings({ gistId: e.target.value })}
                     placeholder="Gist ID (leave blank on first Push to auto-create)"
@@ -345,7 +383,7 @@ export function SettingsModal({
                   <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
-                      disabled={syncing}
+                      disabled={backupBusy}
                       onClick={handleGistPush}
                       className="btn-press flex items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] py-2 text-xs font-semibold text-white disabled:opacity-50"
                     >
@@ -354,7 +392,7 @@ export function SettingsModal({
                     </button>
                     <button
                       type="button"
-                      disabled={syncing}
+                      disabled={backupBusy}
                       onClick={handleGistPull}
                       className="btn-press flex items-center justify-center gap-1.5 rounded-xl bg-[var(--surface)] py-2 text-xs font-medium text-[var(--text)] disabled:opacity-50"
                       style={{ border: '1px solid var(--border-strong)' }}
@@ -387,6 +425,7 @@ export function SettingsModal({
             {!confirmResetAll ? (
               <button
                 type="button"
+                disabled={backupBusy}
                 onClick={() => setConfirmResetAll(true)}
                 className="btn-press flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--error)]"
                 style={{ border: '1px solid rgba(239, 68, 68, 0.25)' }}

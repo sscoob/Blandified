@@ -302,6 +302,7 @@ describe('World-atlas geometry & tight regional projection integrity', () => {
     const H = 540;
     const checks: Array<{ region: Parameters<typeof createRegionProjection>[0]; label: string; coord: [number, number] }> = [
       { region: 'Europe', label: 'Iceland', coord: [-19.02, 64.96] },
+      { region: 'Europe', label: 'Northern Svalbard', coord: [20.3, 80.8] },
       { region: 'Europe', label: 'Portugal', coord: [-8.22, 39.40] },
       { region: 'Europe', label: 'Malta', coord: [14.38, 35.94] },
       { region: 'Asia', label: 'Japan', coord: [138.25, 36.20] },

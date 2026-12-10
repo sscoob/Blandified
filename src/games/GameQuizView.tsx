@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, Flame, Heart, RotateCcw, Settings, Sparkles, Star, Timer, X } from 'lucide-react';
 import { evaluateStarEarned, getStarRequirementHint } from '../lib/packs.ts';
-import { playSound } from '../lib/sound.ts';
+import { haptic, playSound } from '../lib/sound.ts';
+import { ShareResultButton } from '../components/ShareResultButton.tsx';
 import { buildItemChoices, buildItemQueue } from './engine.ts';
 import type { ChoiceModeDef, GameDef, GameItem, ItemProgress, LocateModeDef } from './types.ts';
 
@@ -137,6 +138,7 @@ function QuizSession({
     recordedRef.current = true;
     onCompleteSession({ score, total: answered, bestStreak, accuracy, starred });
     playSound('complete', soundEnabled);
+    haptic('success');
   }, [finished, score, answered, bestStreak, accuracy, starred, onCompleteSession, soundEnabled]);
 
   const handleAnswer = useCallback(
@@ -150,11 +152,13 @@ function QuizSession({
       onRecordAnswer(target.id, correct);
       if (correct) {
         playSound('correct', soundEnabled);
+        haptic('success');
         setScore((s) => s + 1);
         setStreak(streak + 1);
         setBestStreak((b) => Math.max(b, streak + 1));
       } else {
         playSound('wrong', soundEnabled);
+        haptic('error');
         setStreak(0);
         setMissed((m) => (m.some((x) => x.id === target.id) ? m : [...m, target]));
         if (!isBlitz) setLives((l) => Math.max(0, l - 1));
@@ -181,8 +185,9 @@ function QuizSession({
   useEffect(() => {
     if (finished) return;
     const onKey = (e: KeyboardEvent) => {
-      if (paused || e.metaKey || e.ctrlKey || e.altKey) return;
-      if ((e.key === 'Enter' || e.key === ' ') && advanceRef.current) {
+      if (paused || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      const onControl = e.target instanceof Element && e.target.closest('button, a[href], input, select, textarea, [contenteditable]');
+      if (!onControl && (e.key === 'Enter' || e.key === ' ') && advanceRef.current) {
         e.preventDefault();
         advanceRef.current.run();
         return;
@@ -322,8 +327,9 @@ function QuizSession({
             )}
             <button
               type="button"
+              disabled={!packItems.length}
               onClick={() => restart(packItems)}
-              className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] py-3.5 text-sm font-semibold"
+              className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] py-3.5 text-sm font-semibold disabled:opacity-40"
               style={{ border: '1px solid var(--border-card)' }}
             >
               <RotateCcw className="h-4 w-4" strokeWidth={1.9} />
@@ -332,6 +338,13 @@ function QuizSession({
             <button type="button" onClick={onBack} className="btn-press w-full rounded-2xl py-3 text-sm font-medium text-[var(--text-muted)]">
               Back to modes
             </button>
+            <ShareResultButton
+              title={`${mode.title} · ${game.title} · ${packTitle}`}
+              score={score}
+              total={answered}
+              accuracy={accuracy}
+              starred={starred}
+            />
           </div>
         </div>
       </div>
@@ -341,7 +354,9 @@ function QuizSession({
   if (!target) return null;
   const isAnswered = picked !== null;
   const wasWrong = isAnswered && picked !== target.id;
-  const progressFrac = isBlitz ? timeLeft / BLITZ_SECONDS : Math.min(1, index / pool.length);
+  const progressFrac = isBlitz
+    ? timeLeft / BLITZ_SECONDS
+    : Math.min(1, (index + (picked ? 1 : 0)) / pool.length);
   const promptFace = mode.prompt;
 
   return (

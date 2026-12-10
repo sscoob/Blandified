@@ -9,6 +9,7 @@ import {
   Layers,
   ListOrdered,
   MapPin,
+  Search,
   Type,
 } from 'lucide-react';
 import { isItemMastered } from '../engine.ts';
@@ -199,9 +200,40 @@ function Locator({ items, targetId, picked, answered, onPick }: LocatorProps) {
 
 function Reference({ items, progress }: ReferenceProps) {
   const [open, setOpen] = useState<ChemElement | null>(null);
+  const [query, setQuery] = useState('');
   const inPack = useMemo(() => new Set(items.map((i) => i.id)), [items]);
+  const search = query.trim().toLowerCase();
+  const matches = search ? ELEMENTS.filter((element) =>
+    element.name.toLowerCase().includes(search) || element.symbol.toLowerCase() === search || String(element.number) === search,
+  ) : [];
   return (
     <div className="flex flex-col gap-4">
+      <label className="surface-static flex items-center gap-3 rounded-xl px-3 text-[var(--text-muted)]">
+        <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="Find an element"
+          placeholder="Name, symbol, or atomic number"
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          className="min-h-11 w-full bg-transparent text-base text-[var(--text)]"
+        />
+      </label>
+      {search ? (
+        matches.length ? (
+          <ul className="surface-static divide-y divide-[var(--border)] overflow-hidden rounded-2xl">
+            {matches.map((e) => (
+              <li key={e.id}>
+                <button type="button" onClick={() => setOpen(e)} className="btn-press flex min-h-12 w-full items-center gap-3 px-3 text-left hover:bg-[var(--surface-active)]">
+                  <span className="w-8 shrink-0 tabular-nums text-[var(--text-muted)]">{e.number}</span>
+                  <span className="flex-1 font-medium">{e.name}</span>
+                  <span className="rounded-md px-2 py-0.5 text-sm" style={tileStyle(e)}>{e.symbol}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        ) : <p role="status" className="px-1 text-sm text-[var(--text-muted)]">No matching elements.</p>
+      ) : <>
       <PeriodicTable
         ariaLabel="Periodic table"
         onPick={setOpen}
@@ -226,6 +258,7 @@ function Reference({ items, progress }: ReferenceProps) {
         ))}
       </div>
       <p className="px-0.5 text-[11px] text-[var(--text-dim)]">Tap any element for details. A small amber dot means you have mastered it.</p>
+      </>}
       {open && (
         <DetailSheet title={open.name} onClose={() => setOpen(null)}>
           {renderDetail(open)}

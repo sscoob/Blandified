@@ -3,12 +3,17 @@ import { ChevronRight, Settings } from 'lucide-react';
 import { getGamePackStats } from '../games/engine.ts';
 import { GAMES } from '../games/registry.ts';
 import type { GameId, GameProgress } from '../games/types.ts';
+import type { ResumePoint } from '../lib/resume';
 import { Flag } from './Flag';
+import { ResumeBanner } from './ResumeBanner';
 
 interface Props {
   atlasMastered: number;
   atlasTotal: number;
   games: Partial<Record<GameId, GameProgress>>;
+  resume: ResumePoint | null;
+  onOpenResume: (path: string) => void;
+  onDismissResume: () => void;
   onOpenAtlas: () => void;
   onOpenGame: (id: GameId) => void;
   onOpenSettings: () => void;
@@ -62,7 +67,17 @@ function GameCard({
   );
 }
 
-export function BlandifiedHome({ atlasMastered, atlasTotal, games, onOpenAtlas, onOpenGame, onOpenSettings }: Props) {
+export function BlandifiedHome({
+  atlasMastered,
+  atlasTotal,
+  games,
+  resume,
+  onOpenResume,
+  onDismissResume,
+  onOpenAtlas,
+  onOpenGame,
+  onOpenSettings,
+}: Props) {
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]" data-blandified-home>
       <header className="sticky-header w-full">
@@ -81,10 +96,11 @@ export function BlandifiedHome({ atlasMastered, atlasTotal, games, onOpenAtlas, 
       </header>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-3 px-4 pt-4 safe-bottom pb-10">
         <p className="px-0.5 pb-1 text-sm text-[var(--text-muted)]">Learning games. Free, no ads, works offline.</p>
+        {resume && <ResumeBanner resume={resume} onOpen={onOpenResume} onDismiss={onDismissResume} />}
         <GameCard
           id="atlas"
           title="Atlas"
-          tagline="World flags, capitals and maps for all 195 countries"
+          tagline={`World flags, capitals and maps for all ${atlasTotal} countries`}
           cover={
             <div className="grid grid-cols-2 gap-1.5">
               {['jp', 'br', 'ph', 'ca'].map((c) => (

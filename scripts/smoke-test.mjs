@@ -118,12 +118,21 @@ class CdpClient {
     });
   }
 
+  async pullSheet(x, y, distance, end = 'touchEnd') {
+    await this.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+    for (let step = 1; step <= 8; step++) {
+      await this.send('Input.dispatchTouchEvent', {
+        type: 'touchMove',
+        touchPoints: [{ x, y: y + distance * step / 8 }],
+      });
+    }
+    await this.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] });
+  }
+
   close() {
     this.ws.close();
   }
-}
-
-async function sleep(ms) {
+}async function sleep(ms) {
   await new Promise((r) => setTimeout(r, ms));
 }
 
@@ -347,6 +356,8 @@ try {
 
   // Single-country Weak Spots
   await navigate('#/play/weak-spots/four-countries');
+  await cdp.send('Page.reload');
+  await sleep(850);
   await cdp.eval(`(() => {
     ${quizHelpers}
     check(document.querySelector('header').textContent.includes('1 / 1'), 'Weak Spots did not load 1 missed country');
@@ -359,7 +370,21 @@ try {
     return header?.textContent.includes('Session Summary') && getComputedStyle(header).position === 'sticky';
   })()`);
   if (!summaryHeader) throw new Error('Expected sticky Session Summary header');
-  console.log('SMOKE PASS: Single-country Weak Spots + sticky Session Summary');
+  const sharedText = await cdp.eval(`(async () => {
+    let text = '';
+    Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
+    Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: async (value) => { text = value; } } });
+    try {
+      document.querySelector('[data-share-result]').click();
+      await new Promise(resolve => requestAnimationFrame(resolve));
+      return text;
+    } finally {
+      delete navigator.share;
+      delete navigator.clipboard;
+    }
+  })()`);
+  if (!sharedText.includes('1/1 correct · 100%')) throw new Error('Share result did not copy the actual round score');
+  console.log('SMOKE PASS: Cold-loaded single-country Weak Spots, sticky summary, and clipboard score');
 
   // Rapid 15ms double-tap guard
   await navigate('#/play/level-1/four-countries');
@@ -537,6 +562,58 @@ try {
   if (!(await cdp.eval(`location.hash === '#/' || location.hash === ''`))) throw new Error('Atlas back did not return to Blandified');
   console.log('SMOKE PASS: Blandified home lists 4 games and Atlas round-trips');
 
+  // ===== Continue-where-you-left-off banner + Haptics setting =====
+  await navigate('#/play/level-1/four-countries');
+  await sleep(300);
+  await navigate('#/');
+  await sleep(300);
+  const resumeInfo = await cdp.eval(`(() => {
+    const banner = document.querySelector('[data-resume-banner]');
+    if (!banner) return null;
+    return banner.innerText.replace(/\\s+/g, ' ').trim();
+  })()`);
+  if (!resumeInfo || !/Continue/i.test(resumeInfo) || !/Level 1/.test(resumeInfo)) {
+    throw new Error('Continue banner did not show the last session: ' + JSON.stringify(resumeInfo));
+  }
+  await navigate('#/g/elements/all/reference');
+  await navigate('#/');
+  await cdp.eval(`document.querySelector('[data-resume-banner] button').click()`);
+  await sleep(200);
+  if (!(await cdp.eval(`location.hash === '#/play/level-1/four-countries'`))) {
+    throw new Error('Continue failed to reopen the last playable mode after browsing a reference');
+  }
+  await navigate('#/');
+  await cdp.eval(`document.querySelector('[aria-label="Dismiss continue shortcut"]').click()`);
+  await sleep(250);
+  const resumedGone = await cdp.eval(`document.querySelector('[data-resume-banner]') === null`);
+  if (!resumedGone) throw new Error('Continue banner did not dismiss');
+  await cdp.eval(`(() => {
+    const settings = document.querySelector('button[aria-label="Open Settings"]');
+    settings.focus();
+    settings.click();
+  })()`);
+  await sleep(250);
+  const hapticsRow = await cdp.eval(`(() => {
+    const rows = [...document.querySelectorAll('[role="switch"]')];
+    const row = rows.find(r => /Haptics/.test(r.innerText));
+    return row ? { checked: row.getAttribute('aria-checked'), count: rows.length } : null;
+  })()`);
+  if (!hapticsRow) throw new Error('Haptics toggle missing from Settings');
+  const focusWrapped = await cdp.eval(`(() => {
+    const close = document.querySelector('button[aria-label="Close Settings"]');
+    if (document.activeElement !== close) return false;
+    close.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+    return document.activeElement.textContent.includes('Reset All');
+  })()`);
+  if (!focusWrapped) throw new Error('Settings did not wrap reverse Tab to its last control');
+  await captureShot('settings.png');
+  await cdp.eval(`document.querySelector('button[aria-label="Close Settings"]').click()`);
+  await sleep(200);
+  if (!(await cdp.eval(`document.activeElement.getAttribute('aria-label') === 'Open Settings'`))) {
+    throw new Error('Closing Settings did not restore focus to its opener');
+  }
+  console.log(`SMOKE PASS: Continue banner shows/dismisses and Haptics switch exists (${hapticsRow.checked})`);
+
   const gameQuizHelpers = `
     const check = (c, m) => { if (!c) throw new Error(m); };
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
@@ -615,7 +692,53 @@ try {
   if (!(await cdp.eval(`document.querySelector('[role="dialog"]')?.innerText.includes('55.845')`))) {
     throw new Error('Iron detail sheet missing atomic mass');
   }
+  // Swipe-down dismiss: a short pull must snap back, a long one must close.
+  const grabberPoint = () => cdp.eval(`(() => {
+    const el = document.querySelector('[data-sheet-grabber]');
+    if (!el) return null;
+    const r = el.getBoundingClientRect();
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  })()`);
+  const grabber = await grabberPoint();
+  if (!grabber) throw new Error('Detail sheet has no drag grabber on mobile');
+  for (const [distance, end] of [[30, 'touchEnd'], [130, 'touchCancel']]) {
+    const start = await grabberPoint();
+    await cdp.pullSheet(start.x, start.y, distance, end);
+    await sleep(270);
+    const snappedBack = await grabberPoint();
+    if (!snappedBack || Math.abs(snappedBack.y - grabber.y) >= 2) {
+      throw new Error(`Detail sheet failed to snap back after ${distance}px ${end}`);
+    }
+  }
+  const start = await grabberPoint();
+  await cdp.pullSheet(start.x, start.y, 180);
+  await sleep(260);
+  if (await cdp.eval(`Boolean(document.querySelector('[role="dialog"]'))`)) {
+    throw new Error('A long swipe down should dismiss the detail sheet');
+  }
+  await cdp.eval(`document.querySelector('[data-periodic-table] [data-el="fe"]')?.click()`);
+  await sleep(300);
   await cdp.eval(`document.querySelector('[role="dialog"] button[aria-label="Close"]').click()`);
+  await sleep(150);
+  console.log('SMOKE PASS: Detail sheet snaps back on short and cancelled pulls and dismisses on a long touch swipe');
+  const elementSearch = await cdp.eval(`(async () => {
+    const input = document.querySelector('[aria-label="Find an element"]');
+    const type = async (value) => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise(resolve => requestAnimationFrame(resolve));
+    };
+    await type('not an element');
+    if (!document.querySelector('[role="status"]')?.textContent.includes('No matching elements')) return 'empty state';
+    for (const query of ['iron', 'Fe', '26']) {
+      await type(query);
+      if (![...document.querySelectorAll('main li button')].some(b => b.textContent.includes('Iron'))) return query;
+    }
+    return 'ok';
+  })()`);
+  if (elementSearch !== 'ok') throw new Error('Element lookup failed for: ' + elementSearch);
+  await captureShot('elements-search.png');
+  console.log('SMOKE PASS: Element lookup by name, symbol and atomic number');
   await navigate('#/g/monuments/all/reference');
   await sleep(500);
   await captureShot('monuments-gallery.png');
@@ -625,14 +748,16 @@ try {
   console.log('SMOKE PASS: Reference views render and open details');
 
   // Flashcards flip and rate
-  await navigate('#/g/cars/level-1/flashcards');
+  await navigate('#/g/monuments/level-1/flashcards');
   await sleep(250);
   const flashOk = await cdp.eval(`(async () => {
     const wait = (ms) => new Promise(r => setTimeout(r, ms));
     const card = () => document.querySelector('[data-flashcard-flipped]');
-    card().click();
+    card().querySelector('button').click();
     await wait(60);
     if (card().dataset.flashcardFlipped !== 'true') return 'did not flip';
+    const credit = card().querySelector('a[href]');
+    if (!credit || credit.closest('button')) return 'photo credit link cannot be activated independently';
     [...document.querySelectorAll('button')].find(b => b.textContent.includes('Got it')).click();
     await wait(60);
     return document.querySelector('header').innerText.includes('2 /') ? 'ok' : 'did not advance';
@@ -676,11 +801,34 @@ try {
   }
   console.log('SMOKE PASS: Light Mode + Territories toggle (195 -> 230) verified');
   await navigate('#/');
+  const resumeTitleFits = await cdp.eval(`(() => {
+    const title = document.querySelector('[data-resume-title]');
+    return title?.textContent.includes('Flashcards') && title.scrollWidth <= title.clientWidth;
+  })()`);
+  if (!resumeTitleFits) throw new Error('The last mode label must fit on the phone-width home screen');
   await captureShot('blandified-home-light.png');
   await navigate('#/g/elements/all/reference');
   await captureShot('elements-table-light.png');
   await navigate('#/g/cars/level-1/names');
   await captureShot('cars-names-light.png');
+
+  if (!(await cdp.eval('Boolean(navigator.serviceWorker.controller)'))) {
+    throw new Error('Service worker did not take control before offline reload');
+  }
+  await navigate('#/g/monuments/all/names');
+  const offlineStart = cdp.events.length;
+  await cdp.send('Network.emulateNetworkConditions', { offline: true, latency: 0, downloadThroughput: 0, uploadThroughput: 0 });
+  await cdp.send('Page.reload');
+  await sleep(850);
+  const photoLoaded = await cdp.eval(`(() => {
+    const photo = document.querySelector('main img');
+    return navigator.onLine === false && Boolean(photo?.complete && photo.naturalWidth > 0);
+  })()`);
+  const offlineResponses = cdp.events.slice(offlineStart).filter(e => e.method === 'Network.responseReceived');
+  if (!photoLoaded || !offlineResponses.some(e => e.params.type === 'Document' && e.params.response.fromServiceWorker)) {
+    throw new Error('The service worker did not restore a playable photo round offline');
+  }
+  console.log('SMOKE PASS: Offline cold launch via service worker loads a photo round');
 
   // Zero console errors, zero uncaught exceptions, zero HTTP >= 400
   const pageErrors = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');

@@ -98,6 +98,8 @@ body {
   padding: 0;
   height: 100%;
   overflow-x: clip;
+  /* Stop an accidental pull-to-refresh from reloading the app mid-quiz. */
+  overscroll-behavior-y: none;
   background-color: var(--bg);
   color: var(--text);
   font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Inter", system-ui, sans-serif;

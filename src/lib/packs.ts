@@ -272,7 +272,7 @@ export function getTrackStats(
     if (modesMap[key]?.starred) starsEarned++;
   }
 
-  return { mastered, total, percent, starsEarned, totalStars: 8 };
+  return { mastered, total, percent, starsEarned, totalStars: trackKeys.length };
 }
 
 export interface StarEarnParams {

@@ -6,11 +6,13 @@ const DB_VERSION = 1;
 const STORE_NAME = 'kv';
 const DATA_KEY = 'state-v1';
 const FALLBACK_KEY = 'atlas-geo-state-v1';
+let lastSavedAt = 0;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
   includeTerritories: false,
   soundEnabled: false,
+  hapticsEnabled: true,
   showFlagInMapLocate: true,
   gistToken: '',
   gistId: '',
@@ -58,19 +60,11 @@ export function sanitizePersistedData(raw: unknown): PersistedData {
         lastSeen: asNonNegInt(entry.lastSeen),
         weakWeight: asNonNegInt(entry.weakWeight),
       };
-      // Only carry track counters when present so legacy backups keep their exact shape
-      if (entry.capitalsCorrect !== undefined && capitalsCorrect > 0) {
-        parsed.capitalsCorrect = capitalsCorrect;
-      }
-      if (entry.capitalsWrong !== undefined && capitalsWrong > 0) {
-        parsed.capitalsWrong = capitalsWrong;
-      }
-      if (entry.mapCorrect !== undefined && mapCorrect > 0) {
-        parsed.mapCorrect = mapCorrect;
-      }
-      if (entry.mapWrong !== undefined && mapWrong > 0) {
-        parsed.mapWrong = mapWrong;
-      }
+      // Keep explicitly present counters (including 0) so exported shapes stay stable.
+      if (typeof entry.capitalsCorrect === 'number') parsed.capitalsCorrect = capitalsCorrect;
+      if (typeof entry.capitalsWrong === 'number') parsed.capitalsWrong = capitalsWrong;
+      if (typeof entry.mapCorrect === 'number') parsed.mapCorrect = mapCorrect;
+      if (typeof entry.mapWrong === 'number') parsed.mapWrong = mapWrong;
       clean.countries[code] = parsed;
     }
   }
@@ -131,6 +125,7 @@ export function sanitizePersistedData(raw: unknown): PersistedData {
       theme: s.theme === 'light' ? 'light' : 'dark',
       includeTerritories: s.includeTerritories === true,
       soundEnabled: s.soundEnabled === true,
+      hapticsEnabled: s.hapticsEnabled !== false,
       showFlagInMapLocate: s.showFlagInMapLocate !== false,
       gistToken: typeof s.gistToken === 'string' ? s.gistToken : '',
       gistId: typeof s.gistId === 'string' ? s.gistId : '',
@@ -148,14 +143,22 @@ function openDatabase(): Promise<IDBDatabase> {
       return;
     }
     const req = indexedDB.open(DB_NAME, DB_VERSION);
+    let blocked = false;
     req.onupgradeneeded = () => {
       const db = req.result;
       if (!db.objectStoreNames.contains(STORE_NAME)) {
         db.createObjectStore(STORE_NAME);
       }
     };
-    req.onsuccess = () => resolve(req.result);
+    req.onsuccess = () => {
+      if (blocked) req.result.close();
+      else resolve(req.result);
+    };
     req.onerror = () => reject(req.error ?? new Error('IndexedDB open failed'));
+    req.onblocked = () => {
+      blocked = true;
+      reject(new Error('IndexedDB open blocked'));
+    };
   });
 }
 
@@ -211,37 +214,40 @@ export async function requestPersistentStorage(): Promise<boolean> {
 }
 
 export async function loadPersistedData(): Promise<PersistedData> {
-  try {
-    const fromIdb = await idbGet(DATA_KEY);
-    if (fromIdb !== undefined) {
-      return sanitizePersistedData(fromIdb);
-    }
-  } catch {
-    // Fall back to localStorage below
-  }
-
+  let mirror: unknown;
   try {
     const raw = window.localStorage.getItem(FALLBACK_KEY);
-    if (raw) {
-      return sanitizePersistedData(JSON.parse(raw));
-    }
+    if (raw) mirror = JSON.parse(raw);
   } catch {
-    // Return clean defaults
+    // Keep going with IndexedDB.
   }
 
-  return createEmptyData();
+  let stored: unknown;
+  try {
+    stored = await idbGet(DATA_KEY);
+  } catch {
+    // Keep going with the mirror.
+  }
+
+  const mirrorAt = isRecord(mirror) ? asNonNegInt(mirror.savedAt) : 0;
+  const storedAt = isRecord(stored) ? asNonNegInt(stored.savedAt) : 0;
+  lastSavedAt = Math.max(lastSavedAt, mirrorAt, storedAt);
+  return sanitizePersistedData(!isRecord(stored) || mirrorAt > storedAt ? mirror : stored);
 }
 
 export async function savePersistedData(data: PersistedData): Promise<void> {
+  // An immediate close can leave the synchronous mirror one save ahead of IndexedDB.
+  lastSavedAt = Math.max(Date.now(), lastSavedAt + 1);
+  const snapshot = { ...data, savedAt: lastSavedAt };
   try {
-    await idbSet(DATA_KEY, data);
-  } catch {
-    // Ignore IDB failure and write localStorage mirror
-  }
-  try {
-    window.localStorage.setItem(FALLBACK_KEY, JSON.stringify(data));
+    window.localStorage.setItem(FALLBACK_KEY, JSON.stringify(snapshot));
   } catch {
     // Quota or private browsing fallback
+  }
+  try {
+    await idbSet(DATA_KEY, snapshot);
+  } catch {
+    // The localStorage mirror already holds this update if it is available.
   }
 }
 
@@ -264,24 +270,21 @@ export function buildExportPayload(data: PersistedData): string {
 
 export function parseImportPayload(jsonText: string, currentSettings: AppSettings): PersistedData {
   const parsed: unknown = JSON.parse(jsonText);
-  if (
-    !isRecord(parsed) ||
-    (parsed.version !== 1 &&
-      !isRecord(parsed.countries) &&
-      !isRecord(parsed.modes) &&
-      !isRecord(parsed.games) &&
-      !isRecord(parsed.settings))
-  ) {
+  if (!isRecord(parsed) || (parsed.version !== undefined && parsed.version !== 1)) {
+    throw new Error('Invalid Blandified backup format.');
+  }
+  // Require at least one real collection; a stray `{"version":1}` must not silently wipe progress.
+  const hasKnownCollection =
+    isRecord(parsed.countries) ||
+    isRecord(parsed.modes) ||
+    isRecord(parsed.games);
+  if (!hasKnownCollection) {
     throw new Error('Invalid Blandified backup format.');
   }
   const sanitized = sanitizePersistedData(parsed);
-  // Preserve current device's local Gist credentials if the import stripped them
-  if (!sanitized.settings.gistToken && currentSettings.gistToken) {
-    sanitized.settings.gistToken = currentSettings.gistToken;
-  }
-  if (!sanitized.settings.gistId && currentSettings.gistId) {
-    sanitized.settings.gistId = currentSettings.gistId;
-  }
+  // Keep credentials local. A backup can never replace this device's token.
+  sanitized.settings.gistToken = currentSettings.gistToken;
+  sanitized.settings.gistId = currentSettings.gistId || sanitized.settings.gistId;
   return sanitized;
 }
 

@@ -76,6 +76,7 @@ export interface AppSettings {
   theme: 'dark' | 'light';
   includeTerritories: boolean;
   soundEnabled: boolean;
+  hapticsEnabled: boolean;
   showFlagInMapLocate: boolean;
   gistToken: string;
   gistId: string;

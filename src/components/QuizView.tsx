@@ -17,9 +17,9 @@ import {
 } from 'lucide-react';
 import { COUNTRY_BY_CODE, flagUrl } from '../data/countries';
 import type { MapRegion } from '../lib/mapData';
-import { evaluateStarEarned, getStarRequirementHint, PACK_BY_ID } from '../lib/packs';
+import { evaluateStarEarned, getStarRequirementHint, PACK_BY_ID, PACK_MODES } from '../lib/packs';
 import { buildChoices, buildPrioritizedQueue } from '../lib/quiz';
-import { playSound } from '../lib/sound';
+import { haptic, playSound } from '../lib/sound';
 import type {
   AppSettings,
   Country,
@@ -29,6 +29,7 @@ import type {
 } from '../types';
 import { Flag } from './Flag';
 import { MapView } from './MapView';
+import { ShareResultButton } from './ShareResultButton';
 
 interface QuizViewProps {
   packId: PackId;
@@ -229,6 +230,7 @@ function QuizSession({
       starred,
     });
     playSound('complete', settings.soundEnabled);
+    haptic('success');
   }, [
     finished,
     answeredCount,
@@ -273,7 +275,7 @@ function QuizSession({
 
   const handleAnswer = useCallback(
     (pickedCode: string) => {
-      if (!currentTarget || answerLockedRef.current || finished) return;
+      if (!currentTarget || answerLockedRef.current || finished || paused) return;
       if (isBlitz && Date.now() >= blitzDeadlineRef.current) return;
       answerLockedRef.current = true;
       const isCorrect = pickedCode === currentTarget.code;
@@ -283,12 +285,14 @@ function QuizSession({
 
       if (isCorrect) {
         playSound('correct', settings.soundEnabled);
+        haptic('success');
         setScore((s) => s + 1);
         setStreak(streak + 1);
         setBestStreak((best) => Math.max(best, streak + 1));
         setWrongMapLabel(null);
       } else {
         playSound('wrong', settings.soundEnabled);
+        haptic('error');
         setStreak(0);
         setMissedCodes((prev) =>
           prev.includes(currentTarget.code) ? prev : [...prev, currentTarget.code],
@@ -331,6 +335,7 @@ function QuizSession({
       settings.soundEnabled,
       isMapLocate,
       isBlitz,
+      paused,
       lives,
       streak,
       questionIndex,
@@ -539,6 +544,13 @@ function QuizSession({
             >
               Back to Pack
             </button>
+            <ShareResultButton
+              title={`${PACK_MODES.find((m) => m.id === modeId)?.title ?? modeId} · ${PACK_BY_ID.get(packId)?.title ?? 'Atlas'}`}
+              score={score}
+              total={answeredCount}
+              accuracy={accuracy}
+              starred={starred}
+            />
           </div>
         </div>
       </div>

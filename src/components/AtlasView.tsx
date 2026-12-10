@@ -1,5 +1,6 @@
-﻿import { useEffect, useMemo, useState } from 'react';
+﻿import { useMemo, useState } from 'react';
 import { ArrowLeft, CheckCircle2, Search, Settings, X } from 'lucide-react';
+import { DetailSheet } from '../games/ui';
 import { isCountryMastered } from '../lib/packs';
 import { normalizeSearch } from '../lib/quiz';
 import type { Country, CountryProgress } from '../types';
@@ -28,20 +29,6 @@ export function AtlasView({
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<FilterTab>('all');
   const [selected, setSelected] = useState<Country | null>(null);
-
-  useEffect(() => {
-    if (!selected) return;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelected(null);
-    };
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [selected]);
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query);
@@ -221,45 +208,24 @@ export function AtlasView({
 
       {/* Country Detail Bottom Sheet */}
       {selected && (
-        <div
-          className="animate-backdrop-in fixed inset-0 z-50 flex items-end justify-center bg-black/70 backdrop-blur-xs sm:items-center sm:p-4"
-          onClick={() => setSelected(null)}
-        >
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="atlas-detail-title"
-            className="surface-static animate-sheet-up flex max-h-[88dvh] w-full max-w-lg flex-col gap-4 overflow-y-auto rounded-t-3xl p-5 safe-bottom sm:rounded-3xl"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-3.5">
-                <Flag
-                  code={selected.code}
-                  name={selected.name}
-                  priority
-                  className="w-16 shrink-0 rounded-lg"
-                />
-                <div>
-                  <h2 id="atlas-detail-title" className="text-lg font-semibold leading-tight">
-                    {selected.name}
-                  </h2>
-                  <p className="mt-0.5 text-sm text-[var(--text-muted)]">{selected.capital}</p>
-                  <p className="mt-0.5 text-xs text-[var(--text-muted)]">
-                    {selected.continent} · Level {selected.difficulty}
-                    {selected.isTerritory ? ' · Territory' : ''}
-                    {selected.isMicrostate ? ' · Microstate' : ''}
-                  </p>
-                </div>
+        <DetailSheet title={selected.name} onClose={() => setSelected(null)}>
+          <div className="flex flex-col gap-4 pb-4">
+            <div className="flex items-center gap-3.5">
+              <Flag
+                code={selected.code}
+                name={selected.name}
+                priority
+                className="w-16 shrink-0 rounded-lg"
+              />
+              <div>
+                <h2 className="text-lg font-semibold leading-tight">{selected.name}</h2>
+                <p className="mt-0.5 text-sm text-[var(--text-muted)]">{selected.capital}</p>
+                <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                  {selected.continent} · Level {selected.difficulty}
+                  {selected.isTerritory ? ' · Territory' : ''}
+                  {selected.isMicrostate ? ' · Microstate' : ''}
+                </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setSelected(null)}
-                aria-label="Close details"
-                className="btn-press flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
-              >
-                <X className="h-4 w-4" />
-              </button>
             </div>
 
             {/*
@@ -295,7 +261,7 @@ export function AtlasView({
               </div>
             </div>
           </div>
-        </div>
+        </DetailSheet>
       )}
     </div>
   );

@@ -19,13 +19,18 @@ import {
   REGION_PACKS,
 } from '../lib/packs';
 import type { Continent, Country, CountryProgress, ModeBest, PackId } from '../types';
+import type { ResumePoint } from '../lib/resume';
 import { Flag } from './Flag';
+import { ResumeBanner } from './ResumeBanner';
 
 interface HomeViewProps {
   onBack?: () => void;
   activeCountries: readonly Country[];
   progressMap: Record<string, CountryProgress>;
   modesMap: Record<string, ModeBest>;
+  resume: ResumePoint | null;
+  onOpenResume: (path: string) => void;
+  onDismissResume: () => void;
   onOpenPack: (packId: PackId) => void;
   onOpenCapitalsTrack: () => void;
   onOpenGeoTrack: () => void;
@@ -53,6 +58,9 @@ export function HomeView({
   activeCountries,
   progressMap,
   modesMap,
+  resume,
+  onOpenResume,
+  onDismissResume,
   onOpenPack,
   onOpenCapitalsTrack,
   onOpenGeoTrack,
@@ -115,6 +123,8 @@ export function HomeView({
       </header>
 
       <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-4 safe-bottom pb-10">
+        {resume && <ResumeBanner resume={resume} onOpen={onOpenResume} onDismiss={onDismissResume} />}
+
         {/* Practice Weak Spots */}
         {weakSpots.length > 0 && (
           <button

@@ -142,6 +142,35 @@ function playTone(
   }
 }
 
+/** Installs the one-time gesture unlock at app start, even while sound is still muted. */
+export function primeSound(): void {
+  ensureUnlockListener();
+}
+
+export type HapticKind = 'light' | 'success' | 'error';
+
+let hapticsEnabled = true;
+
+/** Mirrors the persisted Haptics setting into this module without prop-drilling it everywhere. */
+export function setHapticsEnabled(enabled: boolean): void {
+  hapticsEnabled = enabled;
+}
+
+/**
+ * Short vibration on browsers that support it (Android Chrome).
+ * iOS Safari has no Vibration API, so this is a silent no-op there.
+ */
+export function haptic(kind: HapticKind): void {
+  if (!hapticsEnabled) return;
+  if (typeof navigator === 'undefined' || typeof navigator.vibrate !== 'function') return;
+  const pattern = kind === 'error' ? [12, 45, 12] : kind === 'success' ? [8, 26, 10] : 6;
+  try {
+    navigator.vibrate(pattern);
+  } catch {
+    // Non-fatal: some browsers expose vibrate but reject the call.
+  }
+}
+
 export function playSound(kind: 'correct' | 'wrong' | 'complete' | 'tap', enabled: boolean): void {
   if (!enabled) return;
   // Install the iOS unlock listener the first time the user enables sound.

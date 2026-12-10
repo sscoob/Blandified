@@ -1,5 +1,7 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ArrowLeft, Settings, X } from 'lucide-react';
+import { useFocusTrap } from '../lib/useFocusTrap';
 
 export function FactList({ facts }: { facts: ReadonlyArray<readonly [string, string]> }) {
   return (
@@ -14,15 +16,30 @@ export function FactList({ facts }: { facts: ReadonlyArray<readonly [string, str
   );
 }
 
-/** Bottom sheet with backdrop tap, close button, Escape and background scroll lock. */
+const SHEET_DISMISS_PX = 96;
+const SHEET_DISMISS_VELOCITY = 0.5; // px/ms
+
+/**
+ * Bottom sheet with backdrop tap, close button, Escape, background scroll lock,
+ * swipe-down-to-dismiss on touch and a contained focus loop.
+ */
 export function DetailSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const dragRef = useRef<{ id: number; startY: number; startAt: number } | null>(null);
+  const [dragDy, setDragDy] = useState(0);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useFocusTrap(sheetRef, true, closeRef);
+
   useEffect(() => {
     const prev = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
+        e.preventDefault();
         e.stopPropagation();
-        onClose();
+        onCloseRef.current();
       }
     };
     window.addEventListener('keydown', onKey, true);
@@ -30,25 +47,86 @@ export function DetailSheet({ title, onClose, children }: { title: string; onClo
       document.body.style.overflow = prev;
       window.removeEventListener('keydown', onKey, true);
     };
-  }, [onClose]);
+  }, []);
 
-  return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center" role="dialog" aria-modal="true" aria-label={title}>
-      <button type="button" aria-label="Close details" className="animate-backdrop-in absolute inset-0 bg-black/55" onClick={onClose} />
-      <div className="animate-sheet-up surface-static relative flex max-h-[88dvh] w-full max-w-md flex-col overflow-y-auto rounded-t-3xl px-4 pt-3 safe-bottom sm:rounded-3xl sm:pb-5">
-        <div className="mb-2 flex items-center justify-end">
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="Close"
-            className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
+  const onGrabberDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      id: e.pointerId,
+      startY: e.clientY,
+      startAt: e.timeStamp,
+    };
+  };
+
+  const onGrabberMove = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    setDragDy(Math.max(0, e.clientY - drag.startY));
+  };
+
+  const onGrabberUp = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    dragRef.current = null;
+    setDragDy(0);
+    const distance = e.clientY - drag.startY;
+    const velocity = distance / Math.max(1, e.timeStamp - drag.startAt);
+    if (distance >= SHEET_DISMISS_PX || (distance > 32 && velocity > SHEET_DISMISS_VELOCITY)) {
+      onClose();
+    }
+  };
+
+  const onGrabberCancel = (e: React.PointerEvent<HTMLElement>) => {
+    if (dragRef.current?.id !== e.pointerId) return;
+    dragRef.current = null;
+    setDragDy(0);
+  };
+
+  return createPortal(
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
+      <div aria-hidden="true" className="animate-backdrop-in absolute inset-0 bg-black/55" onClick={onClose} />
+      {/* Drag transform lives on this wrapper: the entrance animation owns transform on the sheet itself. */}
+      <div
+        className={`relative flex w-full max-w-md flex-col ${dragDy === 0 ? 'motion-safe:transition-transform motion-safe:duration-200' : ''}`}
+        style={{ transform: `translate3d(0, ${dragDy}px, 0)` }}
+      >
+        <div
+          ref={sheetRef}
+          role="dialog"
+          aria-modal="true"
+          aria-label={title}
+          tabIndex={-1}
+          className="animate-sheet-up surface-static flex max-h-[88dvh] w-full flex-col overflow-y-auto rounded-t-3xl px-4 pt-1 safe-bottom sm:rounded-3xl sm:pb-5"
+        >
+          <div
+            className="flex min-h-7 shrink-0 cursor-grab touch-none items-center justify-center sm:hidden"
+            onPointerDown={onGrabberDown}
+            onPointerMove={onGrabberMove}
+            onPointerUp={onGrabberUp}
+            onPointerCancel={onGrabberCancel}
+            onLostPointerCapture={onGrabberCancel}
+            aria-hidden="true"
+            data-sheet-grabber
           >
-            <X className="h-4 w-4" strokeWidth={2} />
-          </button>
+            <span className="pointer-events-none h-1 w-10 rounded-full bg-[var(--text-dim)]/70" />
+          </div>
+          <div className="mb-2 flex items-center justify-end">
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close"
+              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
+            >
+              <X className="h-4 w-4" strokeWidth={2} />
+            </button>
+          </div>
+          {children}
         </div>
-        {children}
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 

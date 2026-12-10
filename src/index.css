@@ -150,19 +150,22 @@ input:focus-visible {
 }
 
 .sticky-header {
-  --top-inset: env(safe-area-inset-top, 0px);
   position: sticky;
   top: 0;
   z-index: 30;
   background-color: var(--bg);
   border-bottom: 1px solid var(--border);
-  padding-top: max(var(--top-inset), 10px);
+  padding-top: max(env(safe-area-inset-top, 0px), 10px);
 }
 
-.ios-standalone .sticky-header {
-  /* Older Home Screen installs can keep a blur that extends 105px from the top.
-     A positive notch inset identifies the overlapping layout. A zero inset keeps normal spacing. */
-  padding-top: max(10px, var(--top-inset), min(106px, calc(6 * var(--top-inset))));
+.status-bar-surface {
+  /* Give WebKit a solid top edge before React mounts and between routes. */
+  position: fixed;
+  inset: 0 0 auto;
+  height: 12px;
+  z-index: 0;
+  background-color: var(--bg);
+  pointer-events: none;
 }
 
 .weak-spots-banner {

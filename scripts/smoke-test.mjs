@@ -306,7 +306,7 @@ try {
     fs.writeFileSync(path.join(artifactsDir, filename), Buffer.from(data, 'base64'));
   };
 
-  // A previously installed iOS icon can retain time-of-install status-bar settings.
+  // A nonzero safe area must reserve exactly the reported inset, without extra space.
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47 } });
   for (const [hash, shot] of [
     ['#/', 'ios-legacy-home.png'],
@@ -317,13 +317,30 @@ try {
   ]) {
     await navigate(hash);
     const header = await cdp.eval(readHeader);
-    if (!header?.solid || !header.clear || header.top !== 0 || header.padding < 106) {
-      throw new Error(`Legacy iOS top inset leaves controls inside the blur zone on ${hash}: ${JSON.stringify(header)}`);
+    if (!header?.solid || !header.clear || header.top !== 0 || header.padding !== 47) {
+      throw new Error(`Header must use only the iPhone's 47px safe area on ${hash}: ${JSON.stringify(header)}`);
     }
     if (shot) await captureShot(shot);
   }
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0 } });
-  console.log('SMOKE PASS: Legacy installed iOS insets keep controls below the top-edge blur zone');
+  console.log('SMOKE PASS: Headers use exactly the reported iPhone safe area');
+
+  const statusSurface = await cdp.eval(`(() => {
+    const surface = document.querySelector('.status-bar-surface');
+    if (!surface) return null;
+    const style = getComputedStyle(surface);
+    const rect = surface.getBoundingClientRect();
+    return {
+      fixed: style.position === 'fixed',
+      passThrough: style.pointerEvents === 'none',
+      solid: style.backgroundColor === getComputedStyle(document.documentElement).backgroundColor,
+      fullWidth: rect.top === 0 && rect.left === 0 && rect.width === innerWidth,
+      height: rect.height,
+    };
+  })()`);
+  if (!statusSurface?.fixed || !statusSurface.passThrough || !statusSurface.solid || !statusSurface.fullWidth || statusSurface.height !== 12) {
+    throw new Error(`The status-bar surface must cover the top edge without affecting layout: ${JSON.stringify(statusSurface)}`);
+  }
 
   const quizHelpers = `
     const choices = () => [...document.querySelectorAll('[data-choice-code]')];

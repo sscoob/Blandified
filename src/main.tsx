@@ -4,8 +4,6 @@ import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
-document.documentElement.classList.toggle('ios-standalone', 'standalone' in navigator && navigator.standalone === true);
-
 if ('serviceWorker' in navigator) {
   const serviceWorker = navigator.serviceWorker;
   let hadController = Boolean(serviceWorker.controller);

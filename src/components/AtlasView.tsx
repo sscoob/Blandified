@@ -1,9 +1,10 @@
 ﻿import { useMemo, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Search, Settings, X } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Settings } from 'lucide-react';
 import { DetailSheet } from '../games/ui';
 import { isCountryMastered } from '../lib/packs';
 import { normalizeSearch } from '../lib/quiz';
 import type { Country, CountryProgress } from '../types';
+import { ReferencePager, ReferenceSearch } from './ReferenceSearch';
 import { Flag } from './Flag';
 import { MapView } from './MapView';
 
@@ -30,24 +31,23 @@ export function AtlasView({
   const [filter, setFilter] = useState<FilterTab>('all');
   const [selected, setSelected] = useState<Country | null>(null);
 
+  const byName = useMemo(() => [...packCountries].sort((a, b) => a.name.localeCompare(b.name)), [packCountries]);
   const filtered = useMemo(() => {
     const q = normalizeSearch(query);
-    return [...packCountries]
-      .filter((c) => {
-        const p = progressMap[c.code];
-        if (filter === 'mastered' && !isCountryMastered(p)) return false;
-        if (filter === 'weak' && (p?.weakWeight ?? 0) === 0) return false;
-        if (filter === 'unseen' && p && p.correct + p.wrong > 0) return false;
-        if (!q) return true;
-        if (normalizeSearch(c.name).includes(q)) return true;
-        if (normalizeSearch(c.capital).includes(q)) return true;
-        if (normalizeSearch(c.continent).includes(q)) return true;
-        if (c.code === q) return true;
-        if (c.aliases?.some((a) => normalizeSearch(a).includes(q))) return true;
-        return false;
-      })
-      .sort((a, b) => a.name.localeCompare(b.name));
-  }, [packCountries, progressMap, filter, query]);
+    return byName.filter((c) => {
+      const p = progressMap[c.code];
+      if (filter === 'mastered' && !isCountryMastered(p)) return false;
+      if (filter === 'weak' && (p?.weakWeight ?? 0) === 0) return false;
+      if (filter === 'unseen' && p && p.correct + p.wrong > 0) return false;
+      if (!q) return true;
+      if (normalizeSearch(c.name).includes(q)) return true;
+      if (normalizeSearch(c.capital).includes(q)) return true;
+      if (normalizeSearch(c.continent).includes(q)) return true;
+      if (c.code === q) return true;
+      if (c.aliases?.some((a) => normalizeSearch(a).includes(q))) return true;
+      return false;
+    });
+  }, [byName, progressMap, filter, query]);
 
   const selectedProgress = selected ? progressMap[selected.code] : undefined;
   const selectedTotal = selectedProgress
@@ -74,7 +74,7 @@ export function AtlasView({
             </button>
             <div>
               <h1 className="text-lg font-semibold leading-tight">{packTitle} Atlas</h1>
-              <p className="tabular-nums text-xs text-[var(--text-muted)]">
+              <p role="status" className="tabular-nums text-xs text-[var(--text-muted)]">
                 {filtered.length} of {packCountries.length} shown
               </p>
             </div>
@@ -83,7 +83,7 @@ export function AtlasView({
           <button
             type="button"
             onClick={onOpenSettings}
-            aria-label="Settings"
+            aria-label="Open Settings"
             className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
             style={{ border: '1px solid var(--border-card)' }}
           >
@@ -93,30 +93,12 @@ export function AtlasView({
       </header>
 
       <div className="mx-auto flex w-full max-w-xl flex-col gap-3.5 px-4 pt-3.5 safe-bottom pb-10">
-        {/* Search Input: text-[16px] prevents iOS Safari auto-zoom on focus */}
-        <div
-          className="flex items-center gap-2.5 rounded-2xl bg-[var(--surface)] px-3.5 py-2.5"
-          style={{ border: '1px solid var(--border-card)' }}
-        >
-          <Search className="h-4 w-4 shrink-0 text-[var(--text-dim)]" strokeWidth={1.9} />
-          <input
-            type="search"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            placeholder="Search country, capital, or continent..."
-            className="w-full bg-transparent text-[16px] leading-snug text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
-          />
-          {query && (
-            <button
-              type="button"
-              onClick={() => setQuery('')}
-              aria-label="Clear search"
-              className="text-[var(--text-dim)]"
-            >
-              <X className="h-4 w-4" />
-            </button>
-          )}
-        </div>
+        <ReferenceSearch
+          label="Search countries"
+          placeholder="Country, capital, or continent"
+          value={query}
+          onChange={setQuery}
+        />
 
         {/* Filter Pills */}
         <div className="flex gap-1.5 overflow-x-auto pb-0.5">
@@ -131,8 +113,9 @@ export function AtlasView({
             <button
               key={id}
               type="button"
+              aria-pressed={filter === id}
               onClick={() => setFilter(id)}
-              className={`btn-press shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
+              className={`btn-press min-h-11 shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
                 filter === id
                   ? 'bg-[var(--accent)] text-white'
                   : 'bg-[var(--surface)] text-[var(--text)]'
@@ -149,6 +132,11 @@ export function AtlasView({
           {filtered.length === 0 ? (
             <div className="p-8 text-center text-xs text-[var(--text-muted)]">
               No matching countries.
+              {(query || filter !== 'all') && (
+                <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto block min-h-11 px-3 text-sm text-[var(--accent-strong)]">
+                  Reset filters
+                </button>
+              )}
             </div>
           ) : (
             filtered.map((c) => {
@@ -260,6 +248,7 @@ export function AtlasView({
               </div>
             </div>
           </div>
+          <ReferencePager items={filtered} selected={selected} onSelect={setSelected} />
         </DetailSheet>
       )}
     </div>

@@ -28,7 +28,9 @@ export function getSwipeTintStrength(dx: number): number {
 /**
  * Decides on pointer release whether a flashcard swipe commits left/right or snaps back.
  */
-export function evaluateSwipeRelease(dx: number, velocityX: number): SwipeDecision {
+export function evaluateSwipeRelease(dx: number, velocityX: number, dy = 0): SwipeDecision {
+  // A mostly vertical scroll or diagonal drift must never rate a card.
+  if (Math.abs(dx) <= Math.abs(dy)) return null;
   if (dx > SWIPE_COMMIT_X || (dx > SWIPE_VELOCITY_MIN_X && velocityX > SWIPE_COMMIT_VELOCITY)) {
     return 'know';
   }

@@ -1,4 +1,4 @@
-﻿import { useRef, useState } from 'react';
+﻿import { useEffect, useRef, useState } from 'react';
 import {
   ChevronDown,
   ChevronUp,
@@ -20,6 +20,7 @@ import {
 } from '../lib/storage';
 import { useFocusTrap } from '../lib/useFocusTrap';
 import type { AppSettings, PersistedData } from '../types';
+import { version } from '../../package.json';
 
 interface SettingsModalProps {
   data: PersistedData;
@@ -86,7 +87,13 @@ export function SettingsModal({
   const [syncing, setSyncing] = useState(false);
   const [importing, setImporting] = useState(false);
   const [confirmResetAll, setConfirmResetAll] = useState(false);
-  const backupBusy = syncing || importing;
+  const [restore, setRestore] = useState<{ data: PersistedData; source: string } | null>(null);
+  const cancelRestoreRef = useRef<HTMLButtonElement>(null);
+  const backupBusy = syncing || importing || restore !== null;
+
+  useEffect(() => {
+    if (restore) cancelRestoreRef.current?.focus();
+  }, [restore]);
 
   useFocusTrap(dialogRef, true, closeBtnRef);
 
@@ -116,11 +123,8 @@ export function SettingsModal({
       const text = await file.text();
       if (!dialogRef.current) return;
       const imported = parseImportPayload(text, settings);
-      onReplaceData(imported);
-      setStatusMsg({
-        kind: 'ok',
-        text: 'Restored Blandified progress from your backup.',
-      });
+      setStatusMsg(null);
+      setRestore({ data: imported, source: file.name });
     } catch (err) {
       const message = err instanceof Error ? err.message : '';
       const isJsonError = err instanceof SyntaxError || /json/i.test(message);
@@ -171,8 +175,7 @@ export function SettingsModal({
       const pulled = await syncPullGist(settings.gistToken, settings.gistId, settings);
       if (!dialogRef.current) return;
       pulled.settings.lastGistSync = Date.now();
-      onReplaceData(pulled);
-      setStatusMsg({ kind: 'ok', text: 'Restored progress from private Gist.' });
+      setRestore({ data: pulled, source: 'Private Gist' });
     } catch (err) {
       setStatusMsg({
         kind: 'err',
@@ -209,14 +212,14 @@ export function SettingsModal({
           }}
         >
           <h2 id="settings-modal-title" className="text-base font-semibold text-[var(--text)]">
-            Settings
+            Settings <small className="ml-1 text-xs font-normal text-[var(--text-muted)]">v{version}</small>
           </h2>
           <button
             ref={closeBtnRef}
             type="button"
             onClick={onClose}
             aria-label="Close Settings"
-            className="btn-press flex h-8 w-8 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
+            className="btn-press flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
           >
             <X className="h-4 w-4" />
           </button>
@@ -231,6 +234,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ theme: 'dark' })}
+                aria-pressed={settings.theme === 'dark'}
                 className={`btn-press flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium ${
                   settings.theme === 'dark'
                     ? 'bg-[var(--accent)] text-white'
@@ -243,6 +247,7 @@ export function SettingsModal({
               <button
                 type="button"
                 onClick={() => onUpdateSettings({ theme: 'light' })}
+                aria-pressed={settings.theme === 'light'}
                 className={`btn-press flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium ${
                   settings.theme === 'light'
                     ? 'bg-[var(--accent)] text-white'
@@ -253,6 +258,17 @@ export function SettingsModal({
                 Light
               </button>
             </div>
+            <label className="mt-1 flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+              Header position
+              <select value={settings.headerPosition}
+                onChange={(event) => onUpdateSettings({ headerPosition: event.target.value as AppSettings['headerPosition'] })}
+                className="min-h-11 rounded-xl bg-[var(--surface-subtle)] px-3 text-base"
+                style={{ border: '1px solid var(--border-card)' }}>
+                <option value="auto">Automatic</option>
+                <option value="compact">Compact</option>
+                <option value="lower">Lower controls</option>
+              </select>
+            </label>
           </section>
 
           <section className="divide-y divide-[var(--border)]">
@@ -404,6 +420,23 @@ export function SettingsModal({
               )}
             </div>
 
+            {restore && (
+              <div className="surface-static rounded-2xl p-3.5">
+                <p className="break-words text-sm font-semibold">Restore from {restore.source}?</p>
+                <p className="mt-1 text-xs text-[var(--text-muted)]">
+                  This replaces progress on this device. The backup contains records for {Object.keys(restore.data.countries).length} Atlas countries
+                  {' and '}{Object.values(restore.data.games).reduce((count, game) => count + Object.keys(game.items).length, 0)} items from other games.
+                </p>
+                <div className="mt-3 flex gap-2">
+                  <button ref={cancelRestoreRef} type="button" className="min-h-11 flex-1 rounded-xl bg-[var(--surface-active)] text-sm" onClick={() => setRestore(null)}>Cancel</button>
+                  <button type="button" className="min-h-11 flex-1 rounded-xl bg-[var(--accent)] text-sm font-medium text-white" onClick={() => {
+                    onReplaceData({ ...restore.data, settings: { ...restore.data.settings, gistToken: settings.gistToken } });
+                    setRestore(null);
+                    setStatusMsg({ kind: 'ok', text: 'Restored progress from your backup.' });
+                  }}>Restore backup</button>
+                </div>
+              </div>
+            )}
             {statusMsg && (
               <div
                 role="status"

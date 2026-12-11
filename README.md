@@ -25,7 +25,7 @@ Those greedy mobile apps were pissing me off, so I made this.
 - 58 car, truck and motorcycle brands with country of origin, founding year and parent company.
 - Modes: 4 Brands, 4 Logos, Six, Country of Origin, 1 Minute, Flashcards and a searchable brand list.
 
-Every game has Weak Spots (missed items are drilled first), mastery tracking, stars and best scores. Start a fresh round in your last mode from the home screen, share your score after a quiz, or look up any element by name, symbol, or atomic number.
+Every game has Weak Spots (missed items are drilled first), mastery tracking, stars and best scores. Pause any round (auto-pauses when switching apps), drill missed items without affecting pack records, browse references with search and Previous/Next paging, start a fresh round in your last mode from the home screen, or share your score after a quiz.
 
 ## Offline and progress
 A Workbox service worker precaches the whole app, every flag, monument photo and logo. Progress lives in IndexedDB with JSON export/import and optional private GitHub Gist backup.

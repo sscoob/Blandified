@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, RotateCcw, Settings, X } from 'lucide-react';
+import { FlashcardProgress } from '../components/FlashcardProgress';
+import { evaluateSwipeRelease } from '../lib/gestures';
 import { haptic, playSound } from '../lib/sound.ts';
 import { buildItemQueue } from './engine.ts';
 import type { FlashcardModeDef, GameDef, GameItem, ItemProgress } from './types.ts';
@@ -32,14 +34,21 @@ export function GameFlashcardsView({
   const [deck, setDeck] = useState<GameItem[]>(() => buildItemQueue(packItems, progress));
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [known, setKnown] = useState(0);
   const [again, setAgain] = useState<GameItem[]>([]);
   const card = deck[index];
   const done = index >= deck.length;
   const rating = useRef(false);
+  const swipeStart = useRef<{ x: number; y: number; time: number } | null>(null);
   useLayoutEffect(() => {
     rating.current = false;
+    swipeStart.current = null;
   }, [deck, index]);
+
+  useEffect(() => {
+    const next = deck[index + 1];
+    const url = next && game.preloadUrl?.(next);
+    if (url) new Image().src = url;
+  }, [deck, index, game]);
 
   const rate = useCallback(
     (isKnown: boolean) => {
@@ -48,13 +57,30 @@ export function GameFlashcardsView({
       onRateCard(card.id, isKnown);
       playSound(isKnown ? 'correct' : 'tap', soundEnabled);
       haptic(isKnown ? 'success' : 'light');
-      if (isKnown) setKnown((k) => k + 1);
-      else setAgain((a) => [...a, card]);
+      if (!isKnown) setAgain((a) => [...a, card]);
       setFlipped(false);
       setIndex((i) => i + 1);
     },
     [card, flipped, paused, onRateCard, soundEnabled],
   );
+
+  const startSwipe = (event: React.TouchEvent<HTMLDivElement>) => {
+    swipeStart.current = null;
+    const touch = event.touches[0];
+    if (paused || !flipped || event.touches.length !== 1 || !touch) return;
+    if (event.target instanceof Element && event.target.closest('button, a[href]')) return;
+    swipeStart.current = { x: touch.clientX, y: touch.clientY, time: event.timeStamp };
+  };
+
+  const finishSwipe = (event: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    const touch = event.changedTouches[0];
+    if (!start || !touch || event.touches.length) return;
+    const dx = touch.clientX - start.x;
+    const decision = evaluateSwipeRelease(dx, dx / Math.max(1, event.timeStamp - start.time), touch.clientY - start.y);
+    if (decision) rate(decision === 'know');
+  };
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -73,10 +99,9 @@ export function GameFlashcardsView({
   }, [paused, done, flipped, rate]);
 
   const restart = (items: readonly GameItem[]) => {
-    setDeck(buildItemQueue(items, {}));
+    setDeck(buildItemQueue(items, progress));
     setIndex(0);
     setFlipped(false);
-    setKnown(0);
     setAgain([]);
   };
 
@@ -112,7 +137,7 @@ export function GameFlashcardsView({
             <div>
               <h2 className="text-xl font-semibold tracking-tight">{deck.length ? 'Deck complete' : 'No cards in this pack yet'}</h2>
               {deck.length > 0 && <p className="mt-1 text-sm text-[var(--text-muted)] tabular-nums">
-                {known} known · {again.length} still learning
+                {index - again.length} known · {again.length} still learning
               </p>}
             </div>
             <div className="flex w-full flex-col gap-2.5">
@@ -141,7 +166,16 @@ export function GameFlashcardsView({
           </div>
         ) : (
           <>
-            <div className="surface-static mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto rounded-3xl" data-flashcard-flipped={flipped}>
+            <FlashcardProgress reviewed={index} total={deck.length} />
+            <div
+              key={card.id}
+              className="surface-static mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-3xl"
+              style={{ touchAction: 'pan-y pinch-zoom' }}
+              data-flashcard-flipped={flipped}
+              onTouchStart={startSwipe}
+              onTouchCancel={() => { swipeStart.current = null; }}
+              onTouchEnd={finishSwipe}
+            >
               <button
                 type="button"
                 onClick={() => setFlipped((f) => !f)}
@@ -156,7 +190,12 @@ export function GameFlashcardsView({
                   <span className="text-xs font-medium text-[var(--text-muted)]">Tap to reveal</span>
                 </>}
               </button>
-              {flipped && <div className="animate-modal-pop px-5 pb-5">{game.renderDetail(card)}</div>}
+              {flipped && (
+                <div className="animate-modal-pop flex-1 px-5 pb-5">
+                  {game.renderDetail(card)}
+                  <p className="mt-4 text-center text-xs text-[var(--text-muted)]">Swipe left to review · right if known</p>
+                </div>
+              )}
             </div>
             <div className="grid shrink-0 grid-cols-2 gap-2.5 py-3">
               <button

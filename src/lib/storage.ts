@@ -10,6 +10,7 @@ let lastSavedAt = 0;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  headerPosition: 'auto',
   includeTerritories: false,
   soundEnabled: false,
   hapticsEnabled: true,
@@ -123,6 +124,7 @@ export function sanitizePersistedData(raw: unknown): PersistedData {
     const s = raw.settings;
     clean.settings = {
       theme: s.theme === 'light' ? 'light' : 'dark',
+      headerPosition: s.headerPosition === 'compact' || s.headerPosition === 'lower' ? s.headerPosition : 'auto',
       includeTerritories: s.includeTerritories === true,
       soundEnabled: s.soundEnabled === true,
       hapticsEnabled: s.hapticsEnabled !== false,

@@ -1,7 +1,8 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, Clock, Globe2, Grid2x2, Grid3x3, Layers, Search, Shapes } from 'lucide-react';
+import { BookOpen, Clock, Globe2, Grid2x2, Grid3x3, Layers, Shapes } from 'lucide-react';
 import { isItemMastered, matchesSearch } from '../engine.ts';
 import type { FaceRole, GameDef, GameItem, ReferenceProps } from '../types.ts';
+import { ReferencePager, ReferenceSearch } from '../../components/ReferenceSearch';
 import { DetailSheet, FactList } from '../ui.tsx';
 import { CAR_BRANDS, CAR_BY_ID, needsDarkTile, type CarBrand } from './data.ts';
 
@@ -36,7 +37,9 @@ export function Logo({ c, role }: { c: CarBrand; role: FaceRole }) {
 
 function faceText(item: GameItem, face: string): string {
   const c = car(item);
-  return face === 'country' ? c.country : c.name;
+  if (face === 'country') return c.country;
+  if (face === 'kind') return c.kind;
+  return c.name;
 }
 
 function renderFace(item: GameItem, face: string, role: FaceRole) {
@@ -66,24 +69,18 @@ function renderDetail(item: GameItem) {
 function Reference({ items, progress }: ReferenceProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<GameItem | null>(null);
-  const shown = useMemo(() => items.filter((i) => matchesSearch(carsGame, i, query, ['country'])), [items, query]);
+  const shown = useMemo(() => items.filter((i) => matchesSearch(carsGame, i, query, ['country', 'kind'])), [items, query]);
   return (
     <div className="flex flex-col gap-3">
-      <label className="surface-static flex items-center gap-2 rounded-2xl px-3.5 py-2.5">
-        <Search className="h-4 w-4 text-[var(--text-dim)]" strokeWidth={2} />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search brand or country"
-          className="w-full bg-transparent text-base outline-none placeholder:text-[var(--text-dim)]"
-          aria-label="Search brands"
-        />
-      </label>
+      <ReferenceSearch label="Search brands" placeholder="Brand, country, or vehicle type" value={query} onChange={setQuery} />
+      <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
+        {shown.length} of {items.length} brands
+      </p>
       <div className="surface-static flex flex-col divide-y divide-[var(--border)] rounded-2xl">
         {shown.map((i) => {
           const c = car(i);
           return (
-            <button key={i.id} type="button" onClick={() => setOpen(i)} className="flex items-center gap-3 px-3 py-2.5 text-left" style={{ contentVisibility: 'auto' }}>
+            <button key={i.id} type="button" onClick={() => setOpen(i)} className="flex items-center gap-3 px-3 py-2.5 text-left" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 64px' }}>
               <Logo c={c} role="thumb" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{c.name}</div>
@@ -95,7 +92,16 @@ function Reference({ items, progress }: ReferenceProps) {
             </button>
           );
         })}
-        {shown.length === 0 && <p className="py-6 text-center text-sm text-[var(--text-muted)]">No brands match.</p>}
+        {shown.length === 0 && (
+          <div className="py-6 text-center text-sm text-[var(--text-muted)]">
+            <p>No brands match.</p>
+            {query && (
+              <button type="button" onClick={() => setQuery('')} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
+                Clear search
+              </button>
+            )}
+          </div>
+        )}
       </div>
       <p className="px-0.5 text-[11px] text-[var(--text-dim)]">
         Logos from Simple Icons (CC0). Trademarks belong to their owners and are shown only to identify each brand.
@@ -103,6 +109,7 @@ function Reference({ items, progress }: ReferenceProps) {
       {open && (
         <DetailSheet title={open.name} onClose={() => setOpen(null)}>
           {renderDetail(open)}
+          <ReferencePager items={shown} selected={open} onSelect={setOpen} />
         </DetailSheet>
       )}
     </div>

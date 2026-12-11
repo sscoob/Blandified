@@ -51,7 +51,9 @@ interface QuizViewProps {
   ) => void;
 }
 
-const BLITZ_SECONDS = 60;
+import { BLITZ_SECONDS, useQuizTiming } from '../lib/useQuizTiming';
+import { RoundPause } from './RoundPause';
+
 const MAX_LIVES = 3;
 
 function choicesForQuestion(
@@ -92,7 +94,7 @@ function QuizSession({
   allActiveCountries,
   progressMap,
   settings,
-  paused = false,
+  paused: settingsOpen = false,
   onBack,
   onOpenSettings,
   onSwitchMode,
@@ -111,6 +113,8 @@ function QuizSession({
   const baseMapRegion: MapRegion = packMeta?.continent ?? 'World';
 
   // Freeze initial queue for this session (or custom missed-countries drill)
+  const [originalPool] = useState(packCountries);
+  const [isPractice, setIsPractice] = useState(false);
   const [sessionPool, setSessionPool] = useState<Country[]>(() =>
     buildPrioritizedQueue(packCountries, progressMap),
   );
@@ -128,7 +132,6 @@ function QuizSession({
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [missedCodes, setMissedCodes] = useState<string[]>([]);
-  const [timeLeft, setTimeLeft] = useState(BLITZ_SECONDS);
   const [finished, setFinished] = useState(false);
 
   // Per-question state
@@ -139,53 +142,34 @@ function QuizSession({
   const [wrongMapLabel, setWrongMapLabel] = useState<string | null>(null);
 
   const answerLockedRef = useRef(false);
-  const pendingAdvanceRef = useRef<{ timer: number; advance: () => void } | null>(null);
   const sessionRecordedRef = useRef(false);
-  const blitzDeadlineRef = useRef(0);
-  const blitzRemainingMsRef = useRef(BLITZ_SECONDS * 1000);
+  const { round, feedback, timeLeft, onBreak, pause, resume } = useQuizTiming(
+    isBlitz,
+    !finished && sessionPool.length > 0,
+    sessionId,
+    settingsOpen,
+    () => {
+      answerLockedRef.current = true;
+      setFinished(true);
+    },
+  );
+  const paused = settingsOpen || onBreak;
   const flagCacheRef = useRef(new Map<string, ReturnType<typeof preloadFlag>>());
   const [flagsReadyFor, setFlagsReadyFor] = useState<string | null>(null);
   const questionKey = `${sessionId}:${questionIndex}:${modeId}`;
   const currentTarget = sessionPool[questionIndex % sessionPool.length];
   const accuracy = answeredCount > 0 ? Math.round((score / answeredCount) * 100) : 0;
-  const starred = finished && evaluateStarEarned({ isBlitz, score, answeredCount, poolLength: sessionPool.length, accuracy, lives });
+  const starred = finished && !isPractice && evaluateStarEarned({ isBlitz, score, answeredCount, poolLength: sessionPool.length, accuracy, lives });
 
   const stopQuestion = useCallback(() => {
     answerLockedRef.current = true;
-    if (pendingAdvanceRef.current) window.clearTimeout(pendingAdvanceRef.current.timer);
-    pendingAdvanceRef.current = null;
-  }, []);
+    feedback.cancel();
+  }, [feedback]);
 
   useLayoutEffect(() => {
     answerLockedRef.current = false;
     return stopQuestion;
   }, [questionKey, stopQuestion]);
-
-  // Reset blitz remaining time on new session
-  useLayoutEffect(() => {
-    blitzRemainingMsRef.current = BLITZ_SECONDS * 1000;
-  }, [sessionId]);
-
-  // Blitz 60s countdown timer (pauses cleanly while Settings modal is open)
-  useLayoutEffect(() => {
-    if (!isBlitz || finished || !sessionPool.length || paused) return;
-    blitzDeadlineRef.current = Date.now() + blitzRemainingMsRef.current;
-    const id = window.setInterval(() => {
-      const remainingMs = Math.max(0, blitzDeadlineRef.current - Date.now());
-      blitzRemainingMsRef.current = remainingMs;
-      const seconds = Math.ceil(remainingMs / 1000);
-      setTimeLeft(seconds);
-      if (remainingMs === 0) {
-        window.clearInterval(id);
-        stopQuestion();
-        setFinished(true);
-      }
-    }, 250);
-    return () => {
-      blitzRemainingMsRef.current = Math.max(0, blitzDeadlineRef.current - Date.now());
-      window.clearInterval(id);
-    };
-  }, [isBlitz, finished, paused, sessionId, sessionPool.length, stopQuestion]);
 
   useLayoutEffect(() => {
     if (!currentTarget || finished) return;
@@ -222,7 +206,7 @@ function QuizSession({
   useEffect(() => {
     if (!finished || sessionRecordedRef.current) return;
     sessionRecordedRef.current = true;
-    onCompleteSession(packId, modeId, {
+    if (!isPractice) onCompleteSession(packId, modeId, {
       score,
       total: answeredCount,
       bestStreak,
@@ -233,6 +217,7 @@ function QuizSession({
     haptic('success');
   }, [
     finished,
+    isPractice,
     answeredCount,
     score,
     accuracy,
@@ -244,7 +229,8 @@ function QuizSession({
     settings.soundEnabled,
   ]);
 
-  const restartWithPool = useCallback((pool: readonly Country[]) => {
+  const restartWithPool = useCallback((pool: readonly Country[], practice = false) => {
+    setIsPractice(practice);
     stopQuestion();
     const queue = buildPrioritizedQueue(pool, {});
     setSessionPool(queue);
@@ -258,7 +244,6 @@ function QuizSession({
     setStreak(0);
     setBestStreak(0);
     setMissedCodes([]);
-    setTimeLeft(BLITZ_SECONDS);
     setFinished(false);
     setSelectedCode(null);
     setEliminatedCodes([]);
@@ -275,8 +260,8 @@ function QuizSession({
 
   const handleAnswer = useCallback(
     (pickedCode: string) => {
-      if (!currentTarget || answerLockedRef.current || finished || paused) return;
-      if (isBlitz && Date.now() >= blitzDeadlineRef.current) return;
+      if (!currentTarget || answerLockedRef.current || finished || paused || document.hidden) return;
+      if (isBlitz && round.expired) return;
       answerLockedRef.current = true;
       const isCorrect = pickedCode === currentTarget.code;
       setSelectedCode(pickedCode);
@@ -311,7 +296,6 @@ function QuizSession({
       const willFinish = nextLives <= 0 || reachedEnd;
 
       const advance = () => {
-        if (!pendingAdvanceRef.current) return;
         stopQuestion();
         if (willFinish) {
           setFinished(true);
@@ -326,7 +310,7 @@ function QuizSession({
         setUpcomingChoices(choicesForQuestion(sessionPool, questionIndex + 2, modeId, allActiveCountries));
         setQuestionIndex(questionIndex + 1);
       };
-      pendingAdvanceRef.current = { timer: window.setTimeout(advance, isCorrect ? 450 : 1050), advance };
+      feedback.start(isCorrect ? 450 : 1050, advance);
     },
     [
       currentTarget,
@@ -344,15 +328,26 @@ function QuizSession({
       modeId,
       allActiveCountries,
       stopQuestion,
+      feedback,
+      round,
     ],
   );
 
-  // Desktop keyboard shortcuts (1..6) for fast navigation — disabled while modal/input is active
+  // Desktop keyboard shortcuts (1..6) and Enter/Space to skip wrong-answer feedback
   useLayoutEffect(() => {
-    if (finished || isMapLocate || selectedCode !== null || paused) return;
+    if (finished || paused) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
+      const onControl =
+        target &&
+        Boolean(target.closest('button, a[href], input, select, textarea, [contenteditable]'));
+      if (!onControl && (e.key === 'Enter' || e.key === ' ') && selectedCode !== null) {
+        e.preventDefault();
+        feedback.finish();
+        return;
+      }
+      if (isMapLocate || selectedCode !== null) return;
       if (
         target &&
         (target.tagName === 'INPUT' ||
@@ -372,7 +367,7 @@ function QuizSession({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [finished, isMapLocate, selectedCode, paused, currentChoices, eliminatedCodes, handleAnswer]);
+  }, [finished, isMapLocate, selectedCode, paused, currentChoices, eliminatedCodes, handleAnswer, feedback]);
 
   const handleHint = () => {
     if (!currentTarget || hintUsed || answerLockedRef.current || isBlitz) return;
@@ -466,14 +461,14 @@ function QuizSession({
               </div>
             </div>
             <h2 className="mt-3 text-xl font-semibold tracking-tight">
-              {starred ? 'Mode Starred!' : lives === 0 ? 'Out of Lives' : 'Round Complete'}
+              {isPractice ? 'Practice complete' : starred ? 'Mode Starred!' : lives === 0 ? 'Out of Lives' : 'Round Complete'}
             </h2>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               {isBlitz
                 ? `${score} correct in 60 seconds`
                 : `${score} of ${answeredCount} correct`}
             </p>
-            {!starred && (
+            {!starred && !isPractice && (
               <p className="mt-2 text-xs text-[var(--text-muted)]">
                 {getStarRequirementHint({ isBlitz, poolLength: sessionPool.length })}
               </p>
@@ -521,7 +516,7 @@ function QuizSession({
             {missedCountries.length > 0 && (
               <button
                 type="button"
-                onClick={() => restartWithPool(missedCountries)}
+                onClick={() => restartWithPool(missedCountries, true)}
                 className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] py-3.5 text-sm font-semibold text-white"
               >
                 <Sparkles className="h-4 w-4" strokeWidth={2} />
@@ -530,7 +525,7 @@ function QuizSession({
             )}
             <button
               type="button"
-              onClick={() => restartWithPool(packCountries)}
+              onClick={() => restartWithPool(originalPool)}
               className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] py-3.5 text-sm font-semibold text-[var(--text)]"
               style={{ border: '1px solid var(--border-strong)' }}
             >
@@ -623,7 +618,8 @@ function QuizSession({
           </div>
 
           {/* Center Progress / Streak (vertically & horizontally dead-center) */}
-          <div className="flex items-center justify-center gap-1.5 tabular-nums">
+          <RoundPause paused={onBreak && !settingsOpen} onPause={pause} onResume={resume} onLeave={leaveQuiz}
+            details={isBlitz ? `${timeLeft} seconds left · ${score} correct` : `Question ${questionIndex + 1} of ${sessionPool.length} · ${score} correct`}>
             <span className="whitespace-nowrap text-xs font-medium text-[var(--text-muted)]">
               {isBlitz
                 ? `${score} pts`
@@ -638,7 +634,7 @@ function QuizSession({
                 {streak}
               </span>
             )}
-          </div>
+          </RoundPause>
 
           {/* Right: Lives or Blitz Timer + Settings */}
           <div className="flex min-w-0 items-center justify-self-end gap-2">
@@ -712,7 +708,7 @@ function QuizSession({
           )}
           {mapWrongCode && (
             <button type="button" aria-label="Continue to next question" className="absolute inset-0 z-20"
-              onClick={() => pendingAdvanceRef.current?.advance()} />
+              onClick={() => feedback.finish()} />
           )}
           {/* Mode: Locate on Map (Interactive Full-Stage Map) */}
           {isMapLocate && (
@@ -740,7 +736,7 @@ function QuizSession({
                   type="button"
                   onClick={onToggleMapFlag}
                   aria-label="Toggle flag preview"
-                  className="btn-press flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--surface-active)] text-[var(--text-muted)]"
+                  className="btn-press flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
                 >
                   {settings.showFlagInMapLocate ? (
                     <Eye className="h-4 w-4" strokeWidth={1.8} />
@@ -755,7 +751,7 @@ function QuizSession({
                   region={activeMapRegion}
                   resetKey={`${sessionId}:${questionIndex}`}
                   mode="locate"
-                  activeCountries={packCountries}
+                  activeCountries={originalPool}
                   highlightCode={mapHighlightCode}
                   highlightTone="success"
                   wrongCode={mapWrongCode}
@@ -793,7 +789,7 @@ function QuizSession({
                 region={currentTarget.continent}
                 resetKey={`${sessionId}:${questionIndex}`}
                 mode="identify"
-                activeCountries={packCountries}
+                activeCountries={originalPool}
                 highlightCode={currentTarget.code}
                 highlightTone={selectedCode === null ? 'accent' : 'success'}
                 interactive
@@ -811,7 +807,7 @@ function QuizSession({
                   stopQuestion();
                   onSwitchMode(modeId === 'capitals' ? 'capitals-reverse' : 'capitals');
                 }}
-                className="btn-press inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 py-1 text-[11px] font-medium text-[var(--text-muted)]"
+                className="btn-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-1 text-xs font-medium text-[var(--text-muted)]"
                 style={{ border: '1px solid var(--border)' }}
               >
                 <ArrowLeftRight className="h-3 w-3" strokeWidth={2} />

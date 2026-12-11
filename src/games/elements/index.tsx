@@ -9,9 +9,10 @@ import {
   Layers,
   ListOrdered,
   MapPin,
-  Search,
   Type,
 } from 'lucide-react';
+import { ReferencePager, ReferenceSearch } from '../../components/ReferenceSearch';
+import { normalizeSearch } from '../../lib/quiz';
 import { isItemMastered } from '../engine.ts';
 import type { GameDef, GameItem, LocatorProps, ReferenceProps } from '../types.ts';
 import { DetailSheet, FactList } from '../ui.tsx';
@@ -201,67 +202,94 @@ function Locator({ items, targetId, picked, answered, onPick }: LocatorProps) {
 function Reference({ items, progress }: ReferenceProps) {
   const [open, setOpen] = useState<ChemElement | null>(null);
   const [query, setQuery] = useState('');
+  const [view, setView] = useState<'table' | 'list'>('table');
   const inPack = useMemo(() => new Set(items.map((i) => i.id)), [items]);
-  const search = query.trim().toLowerCase();
-  const matches = search ? ELEMENTS.filter((element) =>
-    element.name.toLowerCase().includes(search) || element.symbol.toLowerCase() === search || String(element.number) === search,
-  ) : [];
+  const search = normalizeSearch(query);
+  const matches = useMemo(() => {
+    if (!search) return ELEMENTS;
+    const exact = ELEMENT_BY_ID.get(search);
+    const result = ELEMENTS.filter((element) => {
+      if (element === exact) return false;
+      return normalizeSearch(element.name).includes(search) ||
+        String(element.number) === search ||
+        element.aliases?.some((alias) => normalizeSearch(alias).includes(search));
+    });
+    return exact ? [exact, ...result] : result;
+  }, [search]);
   return (
     <div className="flex flex-col gap-4">
-      <label className="surface-static flex items-center gap-3 rounded-xl px-3 text-[var(--text-muted)]">
-        <Search className="h-4 w-4 shrink-0" aria-hidden="true" />
-        <input
-          type="search"
-          aria-label="Find an element"
-          placeholder="Name, symbol, or atomic number"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-          className="min-h-11 w-full bg-transparent text-base text-[var(--text)]"
-        />
-      </label>
-      {search ? (
+      <ReferenceSearch label="Find an element" placeholder="Name, symbol, or atomic number" value={query} onChange={setQuery} />
+      {!search && (
+        <div className="surface-static grid grid-cols-2 gap-1 rounded-xl p-1" role="group" aria-label="Element view">
+          {(['table', 'list'] as const).map((choice) => (
+            <button
+              type="button"
+              key={choice}
+              aria-pressed={view === choice}
+              onClick={() => setView(choice)}
+              className={`min-h-11 rounded-lg text-sm font-medium ${choice === view ? 'bg-[var(--surface-active)] text-[var(--text)]' : 'text-[var(--text-muted)]'}`}
+            >
+              {choice === 'table' ? 'Table' : 'List'}
+            </button>
+          ))}
+        </div>
+      )}
+      {search || view === 'list' ? (
         matches.length ? (
-          <ul className="surface-static divide-y divide-[var(--border)] overflow-hidden rounded-2xl">
-            {matches.map((e) => (
-              <li key={e.id}>
-                <button type="button" onClick={() => setOpen(e)} className="btn-press flex min-h-12 w-full items-center gap-3 px-3 text-left hover:bg-[var(--surface-active)]">
-                  <span className="w-8 shrink-0 tabular-nums text-[var(--text-muted)]">{e.number}</span>
-                  <span className="flex-1 font-medium">{e.name}</span>
-                  <span className="rounded-md px-2 py-0.5 text-sm" style={tileStyle(e)}>{e.symbol}</span>
-                </button>
-              </li>
-            ))}
-          </ul>
+          <>
+            <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
+              {matches.length} of {ELEMENTS.length} elements
+            </p>
+            <ul className="surface-static divide-y divide-[var(--border)] overflow-hidden rounded-2xl">
+              {matches.map((e) => (
+                <li key={e.id}>
+                  <button type="button" onClick={() => setOpen(e)} className="btn-press flex min-h-12 w-full items-center gap-3 px-3 text-left hover:bg-[var(--surface-active)]">
+                    <span className="w-8 shrink-0 tabular-nums text-[var(--text-muted)]">{e.number}</span>
+                    <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
+                      <span className="truncate">{e.name}</span>
+                      {isItemMastered(progress[e.id]) && (
+                        <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--star)]" aria-label="Mastered" />
+                      )}
+                    </span>
+                    <span className="rounded-md px-2 py-0.5 text-sm" style={tileStyle(e)}>{e.symbol}</span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
         ) : <p role="status" className="px-1 text-sm text-[var(--text-muted)]">No matching elements.</p>
-      ) : <>
-      <PeriodicTable
-        ariaLabel="Periodic table"
-        onPick={setOpen}
-        render={(e) => ({
-          style: { ...tileStyle(e), opacity: inPack.has(e.id) ? 1 : 0.35 },
-          label: (
-            <span className="relative">
-              {e.symbol}
-              {isItemMastered(progress[e.id]) && (
-                <span className="absolute -right-1 -top-1 h-1 w-1 rounded-full bg-[var(--star)]" aria-hidden="true" />
-              )}
-            </span>
-          ),
-        })}
-      />
-      <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-0.5">
-        {(Object.keys(CATEGORY_LABEL) as ElementCategory[]).map((c) => (
-          <span key={c} className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-            <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: `color-mix(in srgb, ${CATEGORY_HUE[c]} 55%, var(--surface))` }} />
-            {CATEGORY_LABEL[c]}
-          </span>
-        ))}
-      </div>
-      <p className="px-0.5 text-[11px] text-[var(--text-dim)]">Tap any element for details. A small amber dot means you have mastered it.</p>
-      </>}
+      ) : (
+        <>
+          <PeriodicTable
+            ariaLabel="Periodic table"
+            onPick={setOpen}
+            render={(e) => ({
+              style: { ...tileStyle(e), opacity: inPack.has(e.id) ? 1 : 0.35 },
+              label: (
+                <span className="relative">
+                  {e.symbol}
+                  {isItemMastered(progress[e.id]) && (
+                    <span className="absolute -right-1 -top-1 h-1 w-1 rounded-full bg-[var(--star)]" aria-hidden="true" />
+                  )}
+                </span>
+              ),
+            })}
+          />
+          <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-0.5">
+            {(Object.keys(CATEGORY_LABEL) as ElementCategory[]).map((c) => (
+              <span key={c} className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
+                <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: `color-mix(in srgb, ${CATEGORY_HUE[c]} 55%, var(--surface))` }} />
+                {CATEGORY_LABEL[c]}
+              </span>
+            ))}
+          </div>
+          <p className="px-0.5 text-[11px] text-[var(--text-dim)]">Tap any element for details. A small amber dot means you have mastered it.</p>
+        </>
+      )}
       {open && (
         <DetailSheet title={open.name} onClose={() => setOpen(null)}>
           {renderDetail(open)}
+          <ReferencePager items={matches} selected={open} onSelect={setOpen} />
         </DetailSheet>
       )}
     </div>

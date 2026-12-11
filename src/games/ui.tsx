@@ -51,7 +51,11 @@ export function DetailSheet({ title, onClose, children }: { title: string; onClo
 
   const onGrabberDown = (e: React.PointerEvent<HTMLElement>) => {
     if (!e.isPrimary || e.button !== 0) return;
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events in tests or edge touch cancels may not allow capture
+    }
     dragRef.current = {
       id: e.pointerId,
       startY: e.clientY,
@@ -100,7 +104,7 @@ export function DetailSheet({ title, onClose, children }: { title: string; onClo
           className="animate-sheet-up surface-static flex max-h-[88dvh] w-full flex-col overflow-y-auto rounded-t-3xl px-4 pt-1 safe-bottom sm:rounded-3xl sm:pb-5"
         >
           <div
-            className="flex min-h-7 shrink-0 cursor-grab touch-none items-center justify-center sm:hidden"
+            className="flex min-h-10 shrink-0 cursor-grab touch-none items-center justify-center sm:hidden"
             onPointerDown={onGrabberDown}
             onPointerMove={onGrabberMove}
             onPointerUp={onGrabberUp}
@@ -117,7 +121,7 @@ export function DetailSheet({ title, onClose, children }: { title: string; onClo
               type="button"
               onClick={onClose}
               aria-label="Close"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
+              className="btn-press flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
             >
               <X className="h-4 w-4" strokeWidth={2} />
             </button>

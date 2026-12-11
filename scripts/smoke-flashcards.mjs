@@ -1,0 +1,66 @@
+import assert from 'node:assert/strict';
+import { setTimeout as delay } from 'node:timers/promises';
+
+export async function smokeFlashcards(cdp, navigate) {
+  await navigate('#/play/oceania/flashcards');
+  const readReviews = `Object.values(JSON.parse(localStorage.getItem('atlas-geo-state-v1') || '{}').countries || {})
+    .reduce((sum, item) => sum + item.wrong, 0)`;
+  const before = await cdp.eval(readReviews);
+  assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"), '0');
+  assert.equal(await cdp.eval("document.querySelectorAll('.flashcard-back svg[aria-label]').length"), 0);
+  await cdp.eval(`(() => {
+    const button = [...document.querySelectorAll('footer button')].find(b => b.textContent.includes('Still learning'));
+    button.click();
+    button.click();
+    document.querySelector('header button[aria-pressed=false]').click();
+    document.querySelector('button[aria-label=Back]').click();
+  })()`);
+  await delay(400);
+  assert.equal(await cdp.eval(readReviews), before + 1, 'Leaving during the Atlas exit animation must save exactly one rating');
+
+  await navigate('#/play/oceania/flashcards');
+  const retryResult = await cdp.eval(`(async () => {
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const progress = () => document.querySelector('[role=progressbar]');
+    const count = Number(progress().getAttribute('aria-valuemax'));
+    const firstFlag = document.querySelector('main img').getAttribute('src');
+    for (let i = 0; i < count; i++) {
+      const prior = progress().getAttribute('aria-valuenow');
+      document.querySelectorAll('footer button')[i === 0 ? 0 : 1].click();
+      const deadline = performance.now() + 2000;
+      while (progress()?.getAttribute('aria-valuenow') === prior && performance.now() < deadline) await nextFrame();
+      if (progress()?.getAttribute('aria-valuenow') === prior) return 'rating did not advance';
+    }
+    const retry = [...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Review 1 again');
+    if (!retry) return 'missing missed-card review';
+    retry.click();
+    await nextFrame();
+    return progress()?.getAttribute('aria-valuemax') === '1' && document.querySelector('main img')?.getAttribute('src') === firstFlag
+      ? 'ok' : 'incorrect review deck';
+  })()`);
+  assert.equal(retryResult, 'ok');
+
+  await navigate('#/g/cars/level-1/flashcards');
+  await cdp.eval("document.querySelector('[aria-label=\"Reveal answer\"]').click()");
+  const center = await cdp.eval(`(() => {
+    const card = document.querySelector('[data-flashcard-flipped=true]');
+    const rect = card.getBoundingClientRect();
+    return { x: Math.round(rect.x + rect.width / 2), y: Math.round(rect.y + rect.height * .75) };
+  })()`);
+  const swipe = async (end) => {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [center] });
+    for (let step = 1; step <= 4; step++) {
+      await cdp.send('Input.dispatchTouchEvent', {
+        type: 'touchMove', touchPoints: [{ x: center.x - step * 27, y: center.y }],
+      });
+    }
+    await cdp.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] });
+  };
+  await swipe('touchCancel');
+  assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"), '0');
+  await swipe('touchEnd');
+  await delay(120);
+  assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"), '1');
+  assert.equal(await cdp.eval("document.querySelector('[data-flashcard-flipped]').dataset.flashcardFlipped"), 'false');
+  console.log('SMOKE PASS: Flashcard rating survival, missed-card review, reviewed counts, and cancelled/committed touch swipes');
+}

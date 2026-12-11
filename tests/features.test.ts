@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { clearResume, isResumePath, readResume, saveResume } from '../src/lib/resume';
 import { formatResultText } from '../src/lib/share';
-import { buildExportPayload, createEmptyData, loadPersistedData, parseImportPayload, savePersistedData } from '../src/lib/storage';
+import { buildExportPayload, createEmptyData, loadPersistedData, parseImportPayload, sanitizePersistedData, savePersistedData } from '../src/lib/storage';
 
 function fakeStorage() {
   const map = new Map<string, string>();
@@ -156,5 +156,14 @@ describe('Share result text', () => {
     expect(starred.endsWith('Star earned')).toBe(true);
     const plain = formatResultText({ title: 'Names', score: 6, total: 10, accuracy: 60, starred: false });
     expect(plain).not.toContain('Star earned');
+  });
+});
+
+describe('Header position setting sanitization', () => {
+  it('accepts valid modes and defaults unknown values to auto', () => {
+    expect(sanitizePersistedData({ settings: { headerPosition: 'compact' } }).settings.headerPosition).toBe('compact');
+    expect(sanitizePersistedData({ settings: { headerPosition: 'lower' } }).settings.headerPosition).toBe('lower');
+    expect(sanitizePersistedData({ settings: { headerPosition: 'auto' } }).settings.headerPosition).toBe('auto');
+    expect(sanitizePersistedData({ settings: { headerPosition: 'bogus' } }).settings.headerPosition).toBe('auto');
   });
 });

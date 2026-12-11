@@ -2,6 +2,9 @@ import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { smokeFlashcards } from './smoke-flashcards.mjs';
+import { checkQuizComfort } from './smoke-quiz-comfort.mjs';
+import { checkReferenceTools } from './smoke-references.mjs';
 
 const ROOT = process.cwd();
 const PORT = 4179;
@@ -198,9 +201,6 @@ try {
   await cdp.send('Page.enable');
   await cdp.send('Runtime.enable');
   await cdp.send('Network.enable');
-  await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
-    source: "Object.defineProperty(navigator, 'standalone', { value: true });",
-  });
   await cdp.send('Emulation.setDeviceMetricsOverride', {
     width: 390,
     height: 844,
@@ -236,6 +236,18 @@ try {
   if (await cdp.eval(`Boolean(document.querySelector('meta[name="apple-mobile-web-app-status-bar-style"]'))`)) {
     throw new Error('The PWA must use the system status-bar style to avoid iOS top-edge blur');
   }
+
+  // Model WebKit's top-center sample, which includes boxes with pointer-events: none.
+  const edgeOwnsSample = `(() => {
+    const edge = document.querySelector('.status-bar-surface');
+    edge.style.pointerEvents = 'auto';
+    try {
+      return document.elementFromPoint(innerWidth / 2, 4) === edge;
+    } finally {
+      edge.style.removeProperty('pointer-events');
+    }
+  })()`;
+  if (!await cdp.eval(edgeOwnsSample)) throw new Error('App layers obscure the fixed status-bar sample');
 
   const readHeader = `(() => {
     const header = document.querySelector('header');
@@ -324,6 +336,49 @@ try {
   }
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0 } });
   console.log('SMOKE PASS: Headers use exactly the reported iPhone safe area');
+
+  const legacyShell = await cdp.send('Page.addScriptToEvaluateOnNewDocument', {
+    source: "Object.defineProperty(navigator, 'standalone', { value: true })",
+  });
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 428, height: 926, deviceScaleFactor: 3, mobile: true });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34 } });
+  await cdp.send('Page.reload');
+  await sleep(650);
+  for (const hash of ['#/', '#/play/europe/map-locate', '#/g/elements']) {
+    await navigate(hash);
+    const controlsClear = await cdp.eval(`[...document.querySelectorAll('header button[aria-label]')].every(b => {
+      const r = b.getBoundingClientRect();
+      return r.top >= 79 && r.width >= 44 && r.height >= 44 && r.bottom < innerHeight;
+    })`);
+    if (!await cdp.eval(edgeOwnsSample) || !controlsClear || (await cdp.eval(readHeader))?.padding !== 79) {
+      throw new Error('Legacy installed shell lost its edge sample or placed controls inside the reported blur on ' + hash);
+    }
+    if (hash === '#/') await captureShot('installed-home-428.png');
+  }
+  await navigate('#/');
+  await cdp.eval(`document.querySelector('[aria-label="Open Settings"]').click()`);
+  const chooseHeader = async (value) => {
+    await cdp.eval(`(() => {
+      const select = document.querySelector('select');
+      select.value = ${JSON.stringify(value)};
+      select.dispatchEvent(new Event('change', { bubbles: true }));
+    })()`);
+    await sleep(100);
+  };
+  await chooseHeader('compact');
+  if ((await cdp.eval(readHeader)).padding !== 47) throw new Error('Compact header ignored the selected clearance');
+  await chooseHeader('lower');
+  await cdp.send('Page.reload');
+  await sleep(650);
+  if ((await cdp.eval(readHeader)).padding !== 91) throw new Error('Lower header preference lost after reload');
+  await cdp.eval(`document.querySelector('[aria-label="Open Settings"]').click()`);
+  await chooseHeader('auto');
+  await cdp.send('Page.removeScriptToEvaluateOnNewDocument', { identifier: legacyShell.identifier });
+  await cdp.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 3, mobile: true });
+  await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 0, bottom: 0 } });
+  await cdp.send('Page.reload');
+  await sleep(650);
+  console.log('SMOKE PASS: Installed-shell geometry at 428px, top sample, touch targets and persisted header positions');
 
   const statusSurface = await cdp.eval(`(() => {
     const surface = document.querySelector('.status-bar-surface');
@@ -586,7 +641,7 @@ try {
 
   // Now cleanly tap a European microstate pin -> must register!
   await cdp.eval(`document.querySelector('[aria-label="Reset zoom"]').click()`);
-  await sleep(100);
+  await sleep(240);
   const pin = await cdp.eval(`(() => {
     const targets = document.querySelectorAll('[data-microstate-pin]');
     for (const target of targets) {
@@ -873,6 +928,10 @@ try {
   await captureShot('elements-table-light.png');
   await navigate('#/g/cars/level-1/names');
   await captureShot('cars-names-light.png');
+
+  await smokeFlashcards(cdp, navigate);
+  await checkQuizComfort(cdp, navigate);
+  await checkReferenceTools(cdp, navigate);
 
   if (!(await cdp.eval('Boolean(navigator.serviceWorker.controller)'))) {
     throw new Error('Service worker did not take control before offline reload');

@@ -1,5 +1,6 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, RotateCcw, Sparkles, Star } from 'lucide-react';
+import { useFocusTrap } from '../lib/useFocusTrap';
 import { gameModeKey, getGamePackStats, getPackItems, getWeakItems } from './engine.ts';
 import type { GameDef, GameProgress } from './types.ts';
 import { PageHeader } from './ui.tsx';
@@ -17,6 +18,9 @@ interface Props {
 
 export function GameHubView({ game, packId, progress, onBack, onSelectPack, onStartMode, onResetPack, onOpenSettings }: Props) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const resetDialogRef = useRef<HTMLDivElement | null>(null);
+  const cancelResetRef = useRef<HTMLButtonElement | null>(null);
+  useFocusTrap(resetDialogRef, confirmReset, cancelResetRef);
   const items = useMemo(() => getPackItems(game, packId, progress.items), [game, packId, progress.items]);
   const weak = useMemo(() => getWeakItems(game, progress.items), [game, progress.items]);
   const stats = getGamePackStats(game, packId, items, progress);
@@ -57,7 +61,7 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectPack(p.id)}
-                className={`btn-press shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold ${
+                className={`btn-press min-h-11 shrink-0 rounded-full px-3.5 py-2 text-[13px] font-semibold ${
                   active ? 'bg-[var(--accent)] text-white' : 'bg-[var(--surface)] text-[var(--text-muted)]'
                 } ${p.id === 'weak-spots' && !active ? 'text-[var(--accent-strong)]' : ''}`}
                 style={{ border: `1px solid ${active ? 'transparent' : 'var(--border-card)'}` }}
@@ -131,7 +135,7 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
           <button
             type="button"
             onClick={() => setConfirmReset(true)}
-            className="btn-press mx-auto flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-medium text-[var(--text-muted)]"
+            className="btn-press mx-auto flex min-h-11 items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-medium text-[var(--text-muted)]"
           >
             <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.9} /> Reset {pack?.title ?? 'pack'} progress
           </button>
@@ -141,13 +145,13 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
       {confirmReset && (
         <div className="fixed inset-0 z-50 flex items-center justify-center px-6" role="dialog" aria-modal="true" aria-label="Reset progress">
           <button type="button" aria-label="Cancel" className="animate-backdrop-in absolute inset-0 bg-black/55" onClick={() => setConfirmReset(false)} />
-          <div className="animate-modal-pop surface-static relative w-full max-w-xs rounded-3xl p-5 text-center">
+          <div ref={resetDialogRef} tabIndex={-1} className="animate-modal-pop surface-static relative w-full max-w-xs rounded-3xl p-5 text-center">
             <h2 className="text-base font-semibold">Reset {pack?.title}?</h2>
             <p className="mt-1.5 text-sm text-[var(--text-muted)]">
               This clears mastery and best scores for these {items.length} {game.nounPlural}. Other games are not touched.
             </p>
             <div className="mt-4 grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => setConfirmReset(false)} className="btn-press rounded-xl bg-[var(--surface-active)] py-2.5 text-sm font-semibold">
+              <button ref={cancelResetRef} type="button" onClick={() => setConfirmReset(false)} className="btn-press min-h-11 rounded-xl bg-[var(--surface-active)] py-2.5 text-sm font-semibold">
                 Cancel
               </button>
               <button
@@ -156,7 +160,7 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
                   onResetPack(packId, items.map((i) => i.id));
                   setConfirmReset(false);
                 }}
-                className="btn-press rounded-xl bg-[var(--error)] py-2.5 text-sm font-semibold text-white"
+                className="btn-press min-h-11 rounded-xl bg-[var(--error)] py-2.5 text-sm font-semibold text-white"
               >
                 Reset
               </button>

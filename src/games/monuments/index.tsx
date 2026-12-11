@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, Clock, Globe2, Grid2x2, Grid3x3, Image as ImageIcon, Layers, Search } from 'lucide-react';
+import { BookOpen, Clock, Globe2, Grid2x2, Grid3x3, Image as ImageIcon, Layers } from 'lucide-react';
 import rawCredits from '../../data/monument-credits.json';
 import rawMonuments from '../../data/monuments.json';
 import { isItemMastered, matchesSearch } from '../engine.ts';
 import type { FaceRole, GameDef, GameItem, ReferenceProps } from '../types.ts';
+import { ReferencePager, ReferenceSearch } from '../../components/ReferenceSearch';
 import { DetailSheet, FactList } from '../ui.tsx';
 
 export interface Monument {
@@ -54,6 +55,7 @@ function Photo({ m, role }: { m: Monument; role: FaceRole }) {
       src={monumentPhotoUrl(m.id)}
       alt={role === 'choice' || role === 'thumb' ? m.name : 'Photo of a famous monument'}
       draggable={false}
+      loading={role === 'thumb' ? 'lazy' : 'eager'}
       decoding="async"
       className={`bg-[var(--surface-active)] object-cover ${cls}`}
       style={{ border: '1px solid var(--flag-border)' }}
@@ -64,7 +66,8 @@ function Photo({ m, role }: { m: Monument; role: FaceRole }) {
 function faceText(item: GameItem, face: string): string {
   const m = mon(item);
   if (face === 'country') return m.country;
-  if (face === 'photo') return m.name;
+  if (face === 'city') return m.city;
+  if (face === 'continent') return m.continent;
   return m.name;
 }
 
@@ -116,24 +119,18 @@ function renderDetail(item: GameItem) {
 function Reference({ items, progress }: ReferenceProps) {
   const [query, setQuery] = useState('');
   const [open, setOpen] = useState<GameItem | null>(null);
-  const shown = useMemo(() => items.filter((i) => matchesSearch(monumentsGame, i, query, ['country'])), [items, query]);
+  const shown = useMemo(() => items.filter((i) => matchesSearch(monumentsGame, i, query, ['country', 'city', 'continent'])), [items, query]);
   return (
     <div className="flex flex-col gap-3">
-      <label className="surface-static flex items-center gap-2 rounded-2xl px-3.5 py-2.5">
-        <Search className="h-4 w-4 text-[var(--text-dim)]" strokeWidth={2} />
-        <input
-          value={query}
-          onChange={(e) => setQuery(e.target.value)}
-          placeholder="Search monument or country"
-          className="w-full bg-transparent text-base outline-none placeholder:text-[var(--text-dim)]"
-          aria-label="Search monuments"
-        />
-      </label>
+      <ReferenceSearch label="Search monuments" placeholder="Monument, city, country, or continent" value={query} onChange={setQuery} />
+      <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
+        {shown.length} of {items.length} monuments
+      </p>
       <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
         {shown.map((i) => {
           const m = mon(i);
           return (
-            <button key={i.id} type="button" onClick={() => setOpen(i)} className="surface-card flex flex-col gap-2 rounded-2xl p-2 text-left" style={{ contentVisibility: 'auto' }}>
+            <button key={i.id} type="button" onClick={() => setOpen(i)} className="surface-card flex flex-col gap-2 rounded-2xl p-2 text-left">
               <Photo m={m} role="thumb" />
               <div className="px-1 pb-1">
                 <div className="flex items-center gap-1 text-[13px] font-semibold leading-tight">
@@ -146,7 +143,16 @@ function Reference({ items, progress }: ReferenceProps) {
           );
         })}
       </div>
-      {shown.length === 0 && <p className="py-6 text-center text-sm text-[var(--text-muted)]">No monuments match.</p>}
+      {shown.length === 0 && (
+        <div className="py-6 text-center text-sm text-[var(--text-muted)]">
+          <p>No monuments match.</p>
+          {query && (
+            <button type="button" onClick={() => setQuery('')} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
+              Clear search
+            </button>
+          )}
+        </div>
+      )}
       <details className="surface-static rounded-2xl px-3.5 py-2.5 text-[11px] text-[var(--text-muted)]">
         <summary className="cursor-pointer text-xs font-medium">Photo credits</summary>
         <ul className="mt-2 flex flex-col gap-1.5">
@@ -164,6 +170,7 @@ function Reference({ items, progress }: ReferenceProps) {
       {open && (
         <DetailSheet title={open.name} onClose={() => setOpen(null)}>
           {renderDetail(open)}
+          <ReferencePager items={shown} selected={open} onSelect={setOpen} />
         </DetailSheet>
       )}
     </div>

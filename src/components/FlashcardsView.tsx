@@ -14,6 +14,7 @@ import { buildPrioritizedQueue } from '../lib/quiz';
 import { haptic, playSound } from '../lib/sound';
 import type { Country, CountryProgress } from '../types';
 import { Flag } from './Flag';
+import { FlashcardProgress } from './FlashcardProgress';
 import { MapView } from './MapView';
 
 interface FlashcardsViewProps {
@@ -58,8 +59,7 @@ export function FlashcardsView({
   );
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
-  const [knownCount, setKnownCount] = useState(0);
-  const [learningCount, setLearningCount] = useState(0);
+  const [reviewCards, setReviewCards] = useState<Country[]>([]);
   const cardRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef<HTMLDivElement>(null);
   const tintRef = useRef<HTMLDivElement>(null);
@@ -138,37 +138,37 @@ export function FlashcardsView({
   };
 
   const rate = (known: boolean) => {
-    if (!card || !motionRef.current || ratingTimerRef.current !== null) return;
+    if (paused || !card || !motionRef.current || ratingTimerRef.current !== null) return;
     stopDrag();
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220;
     setReleaseTransition(duration);
     paintCard((known ? 1 : -1) * (window.innerWidth + 80), 0);
     ratingTimerRef.current = window.setTimeout(() => {
-      onRateCard(card.code, known);
-      playSound(known ? 'correct' : 'wrong', soundEnabled);
-      haptic(known ? 'success' : 'error');
-      if (known) setKnownCount((n) => n + 1);
-      else setLearningCount((n) => n + 1);
       setFlipped(false);
       setIndex((i) => i + 1);
       ratingTimerRef.current = null;
     }, duration);
+    // Save on release. Leaving the screen can cancel the exit animation.
+    onRateCard(card.code, known);
+    playSound(known ? 'correct' : 'wrong', soundEnabled);
+    haptic(known ? 'success' : 'error');
+    if (!known) setReviewCards((cards) => [...cards, card]);
   };
 
   // keyboard handler must always call the newest `rate` without re-binding the listener every render
   const rateRef = useRef(rate);
   rateRef.current = rate;
 
-  const restart = () => {
+  const restart = (cards: readonly Country[]) => {
     resetMotion();
-    setDeck(buildPrioritizedQueue(packCountries, progressMap));
+    setDeck(buildPrioritizedQueue(cards, progressMap));
     setIndex(0);
     setFlipped(false);
-    setKnownCount(0);
-    setLearningCount(0);
+    setReviewCards([]);
   };
 
   const changeFrontMode = (mode: typeof frontMode) => {
+    if (ratingTimerRef.current !== null || mode === frontMode) return;
     resetMotion();
     setFlipped(false);
     setFrontMode(mode);
@@ -181,7 +181,12 @@ export function FlashcardsView({
   };
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (e.button !== 0 || !e.isPrimary || dragRef.current || ratingTimerRef.current !== null) return;
+    if (!e.isPrimary && dragRef.current) {
+      stopDrag();
+      snapBack();
+      return;
+    }
+    if (paused || e.button !== 0 || !e.isPrimary || dragRef.current || ratingTimerRef.current !== null) return;
     try {
       e.currentTarget.setPointerCapture(e.pointerId);
     } catch {
@@ -239,7 +244,7 @@ export function FlashcardsView({
       flipCard();
       return;
     }
-    const decision = evaluateSwipeRelease(drag.currentX - drag.startX, drag.velocityX);
+    const decision = evaluateSwipeRelease(drag.currentX - drag.startX, drag.velocityX, drag.currentY - drag.startY);
     if (decision) rate(decision === 'know');
     else snapBack();
   };
@@ -340,21 +345,31 @@ export function FlashcardsView({
             </p>
             <div className="mt-5 grid w-full grid-cols-2 gap-2.5">
               <div className="rounded-xl bg-[var(--success-soft)] py-3 text-[var(--success-text)]">
-                <div className="tabular-nums text-xl font-semibold">{knownCount}</div>
+                <div className="tabular-nums text-xl font-semibold">{index - reviewCards.length}</div>
                 <div className="text-xs">Know it</div>
               </div>
               <div className="rounded-xl bg-[var(--error-soft)] py-3 text-[var(--error-text)]">
-                <div className="tabular-nums text-xl font-semibold">{learningCount}</div>
+                <div className="tabular-nums text-xl font-semibold">{reviewCards.length}</div>
                 <div className="text-xs">Still learning</div>
               </div>
             </div>
           </div>
 
           <div className="flex flex-col gap-2.5 pb-2">
+            {reviewCards.length > 0 && (
+              <button
+                type="button"
+                onClick={() => restart(reviewCards)}
+                className="btn-press w-full rounded-2xl bg-[var(--accent)] py-3.5 text-sm font-semibold text-white"
+              >
+                Review {reviewCards.length} again
+              </button>
+            )}
             <button
               type="button"
-              onClick={restart}
-              className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] py-3.5 text-sm font-semibold text-white"
+              onClick={() => restart(packCountries)}
+              disabled={!packCountries.length}
+              className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] py-3.5 text-sm font-semibold disabled:opacity-40"
             >
               <RotateCcw className="h-4 w-4" strokeWidth={2} />
               Study Deck Again
@@ -436,16 +451,10 @@ export function FlashcardsView({
           </div>
         </header>
 
-        {/* Progress Bar (GPU-composited scaleX) */}
-        <div className="mb-3 h-1 w-full shrink-0 overflow-hidden rounded-full bg-[var(--surface-active)]">
-          <div
-            className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-300 ease-out"
-            style={{ transform: `scaleX(${(index + 1) / Math.max(1, deck.length)})` }}
-          />
-        </div>
+        <FlashcardProgress reviewed={index} total={deck.length} />
 
         {/* Swipeable / Tappable Flashcard (clean non-glitchy iOS flip) */}
-        <main className="flex min-h-0 flex-1 items-center justify-center py-1">
+        <main className="mt-3 flex min-h-0 flex-1 items-center justify-center py-1">
           <div
             key={`${card.code}:${index}`}
             ref={cardRef}
@@ -467,7 +476,7 @@ export function FlashcardsView({
               }
             }}
             className="flashcard-enter relative h-full max-h-[500px] w-full select-none"
-            style={{ touchAction: 'none' }}
+            style={{ touchAction: 'pinch-zoom' }}
           >
             <div ref={motionRef} className="flashcard-scene relative h-full w-full" style={{ transition: 'none' }}>
               <div key={frontMode} className={`flashcard-inner relative h-full w-full ${flipped ? 'is-flipped' : ''}`}>
@@ -502,7 +511,7 @@ export function FlashcardsView({
                   <div className="flex items-center gap-3">
                     <Flag code={card.code} name={card.name} priority className="w-16 shrink-0 rounded-lg" />
                     <div className="min-w-0">
-                      <h2 className="truncate text-xl font-semibold tracking-tight">{card.name}</h2>
+                      <h2 className="text-xl font-semibold leading-tight tracking-tight">{card.name}</h2>
                       <p className="text-sm text-[var(--text-muted)]">
                         Capital: <span className="font-medium text-[var(--text)]">{card.capital}</span>
                       </p>
@@ -512,14 +521,16 @@ export function FlashcardsView({
                     </div>
                   </div>
 
-                  <MapView
-                    region={card.continent}
-                    mode="preview"
-                    activeCountries={packCountries}
-                    resetKey={`${card.code}:${frontMode}`}
-                    highlightCode={card.code}
-                    className="min-h-0 flex-1 w-full"
-                  />
+                  {flipped && (
+                    <MapView
+                      region={card.continent}
+                      mode="preview"
+                      activeCountries={packCountries}
+                      resetKey={`${card.code}:${frontMode}`}
+                      highlightCode={card.code}
+                      className="min-h-0 flex-1 w-full"
+                    />
+                  )}
                 </div>
               </div>
               <div aria-hidden="true" className="pointer-events-none absolute inset-0">

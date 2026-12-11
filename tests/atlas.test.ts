@@ -65,6 +65,12 @@ describe('Flashcard swipe physics & thresholds', () => {
     expect(isTapGesture(8)).toBe(false);
     expect(isTapGesture(16)).toBe(false);
   });
+
+  it('never rates a card from a mostly vertical drag, even with horizontal speed', () => {
+    expect(evaluateSwipeRelease(110, 1, 170)).toBeNull();
+    expect(evaluateSwipeRelease(-45, -1, -45)).toBeNull();
+    expect(evaluateSwipeRelease(-95, 0, 30)).toBe('learn');
+  });
 });
 
 describe('Map tap-vs-pan suppression', () => {

@@ -170,6 +170,10 @@ export function App() {
     }
   }, [data.settings.theme]);
 
+  useEffect(() => {
+    document.documentElement.dataset.headerPosition = data.settings.headerPosition;
+  }, [data.settings.headerPosition]);
+
   // Mirror the Haptics preference once, then let answers call haptic() without prop-drilling.
   useEffect(() => {
     setHapticsEnabled(data.settings.hapticsEnabled);
@@ -271,23 +275,10 @@ export function App() {
       },
     ) => {
       const key = modeKey(packId, modeId);
-      setData((prev) => {
-        const cur = prev.modes[key];
-        return {
-          ...prev,
-          modes: {
-            ...prev.modes,
-            [key]: {
-              bestScore: Math.max(cur?.bestScore ?? 0, stats.score),
-              bestStreak: Math.max(cur?.bestStreak ?? 0, stats.bestStreak),
-              bestAccuracy: Math.max(cur?.bestAccuracy ?? 0, stats.accuracy),
-              starred: Boolean(cur?.starred || stats.starred),
-              plays: (cur?.plays ?? 0) + 1,
-              lastPlayed: Date.now(),
-            },
-          },
-        };
-      });
+      setData((prev) => ({
+        ...prev,
+        modes: { ...prev.modes, [key]: mergeModeBest(prev.modes[key], stats) },
+      }));
     },
     [],
   );

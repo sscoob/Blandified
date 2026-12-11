@@ -588,18 +588,20 @@ export function MapView({
         <div className="pointer-events-auto absolute right-2.5 bottom-2.5 flex flex-col gap-1.5">
           <button
             type="button"
+            disabled={transform.k >= MAX_ZOOM - 0.05}
             onClick={() => zoomBy(1.6)}
             aria-label="Zoom in"
-            className="btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text)] backdrop-blur-md"
+            className="btn-press flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface)]/92 text-[var(--text)] backdrop-blur-md disabled:opacity-35"
             style={{ border: '1px solid var(--border-strong)' }}
           >
             <Plus className="h-4 w-4" strokeWidth={1.9} />
           </button>
           <button
             type="button"
+            disabled={transform.k <= MIN_ZOOM + 0.05}
             onClick={() => zoomBy(1 / 1.6)}
             aria-label="Zoom out"
-            className="btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text)] backdrop-blur-md"
+            className="btn-press flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface)]/92 text-[var(--text)] backdrop-blur-md disabled:opacity-35"
             style={{ border: '1px solid var(--border-strong)' }}
           >
             <Minus className="h-4 w-4" strokeWidth={1.9} />
@@ -609,10 +611,10 @@ export function MapView({
               type="button"
               onClick={resetZoom}
               aria-label="Reset zoom"
-              className="animate-pill-in btn-press flex h-8 w-8 items-center justify-center rounded-lg bg-[var(--surface)]/92 text-[var(--text-muted)] backdrop-blur-md"
+              className="animate-pill-in btn-press flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface)]/92 text-[var(--text-muted)] backdrop-blur-md"
               style={{ border: '1px solid var(--border-strong)' }}
             >
-              <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.9} />
+              <RotateCcw className="h-4 w-4" strokeWidth={1.9} />
             </button>
           )}
         </div>

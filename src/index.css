@@ -150,12 +150,30 @@ input:focus-visible {
 }
 
 .sticky-header {
+  --top-inset: env(safe-area-inset-top, 0px);
+  --header-padding: max(var(--top-inset), 10px);
   position: sticky;
   top: 0;
   z-index: 30;
   background-color: var(--bg);
   border-bottom: 1px solid var(--border);
-  padding-top: max(env(safe-area-inset-top, 0px), 10px);
+  padding-top: var(--header-padding);
+}
+
+/* Older Home Screen installs draw the native scroll-edge effect inside the
+   page. Keep controls below its fade only when the OS places us under it. */
+html[data-ios-home] .sticky-header {
+  --header-padding: max(10px, calc(var(--top-inset) + min(var(--top-inset), 32px)));
+}
+html[data-header-position="compact"] .sticky-header {
+  --header-padding: max(var(--top-inset), 10px);
+}
+html[data-header-position="lower"] .sticky-header {
+  --header-padding: calc(max(var(--top-inset), 10px) + 44px);
+}
+.sticky-header button[aria-label] {
+  min-width: 44px;
+  min-height: 44px;
 }
 
 .status-bar-surface {
@@ -163,8 +181,12 @@ input:focus-visible {
   position: fixed;
   inset: 0 0 auto;
   height: 12px;
-  z-index: 0;
+  /* WebKit samples the frontmost box 4px from the top, ignoring pointer-events.
+     An empty text clip exposes the controls while retaining a solid sampled color. */
+  z-index: 2147483647;
   background-color: var(--bg);
+  -webkit-background-clip: text;
+  background-clip: text;
   pointer-events: none;
 }
 

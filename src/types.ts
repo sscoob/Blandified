@@ -74,6 +74,7 @@ export interface ModeBest {
 
 export interface AppSettings {
   theme: 'dark' | 'light';
+  headerPosition: 'auto' | 'compact' | 'lower';
   includeTerritories: boolean;
   soundEnabled: boolean;
   hapticsEnabled: boolean;

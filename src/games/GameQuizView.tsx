@@ -6,7 +6,9 @@ import { ShareResultButton } from '../components/ShareResultButton.tsx';
 import { buildItemChoices, buildItemQueue } from './engine.ts';
 import type { ChoiceModeDef, GameDef, GameItem, ItemProgress, LocateModeDef } from './types.ts';
 
-const BLITZ_SECONDS = 60;
+import { BLITZ_SECONDS, useQuizTiming } from '../lib/useQuizTiming';
+import { RoundPause } from '../components/RoundPause';
+
 const MAX_LIVES = 3;
 
 export interface SessionStats {
@@ -50,7 +52,7 @@ function QuizSession({
   packItems,
   progress,
   soundEnabled,
-  paused,
+  paused: settingsOpen,
   onBack,
   onOpenSettings,
   onRecordAnswer,
@@ -60,6 +62,8 @@ function QuizSession({
   const isLocate = mode.kind === 'locate';
   const visual = mode.kind === 'choice' && Boolean(mode.visualAnswers);
 
+  const [originalPool] = useState(packItems);
+  const [isPractice, setIsPractice] = useState(false);
   const [pool, setPool] = useState<GameItem[]>(() => buildItemQueue(packItems, progress));
   const [sessionId, setSessionId] = useState(0);
   const [index, setIndex] = useState(0);
@@ -70,26 +74,32 @@ function QuizSession({
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [missed, setMissed] = useState<GameItem[]>([]);
-  const [timeLeft, setTimeLeft] = useState(BLITZ_SECONDS);
   const [finished, setFinished] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
 
   const lockedRef = useRef(false);
-  const advanceRef = useRef<{ timer: number; run: () => void } | null>(null);
   const recordedRef = useRef(false);
-  const deadlineRef = useRef(0);
-  const remainingRef = useRef(BLITZ_SECONDS * 1000);
+  const { round, feedback, timeLeft, onBreak, pause, resume } = useQuizTiming(
+    isBlitz,
+    !finished && pool.length > 0,
+    sessionId,
+    settingsOpen,
+    () => {
+      lockedRef.current = true;
+      setFinished(true);
+    },
+  );
+  const paused = settingsOpen || onBreak;
 
   const target = pool.length ? pool[index % pool.length] : undefined;
   const accuracy = answered ? Math.round((score / answered) * 100) : 0;
   const starred =
-    finished && evaluateStarEarned({ isBlitz, score, answeredCount: answered, poolLength: pool.length, accuracy, lives });
+    finished && !isPractice && evaluateStarEarned({ isBlitz, score, answeredCount: answered, poolLength: pool.length, accuracy, lives });
   const questionKey = `${sessionId}:${index}`;
 
   const clearPending = useCallback(() => {
-    if (advanceRef.current) window.clearTimeout(advanceRef.current.timer);
-    advanceRef.current = null;
-  }, []);
+    feedback.cancel();
+  }, [feedback]);
 
   useLayoutEffect(() => {
     lockedRef.current = false;
@@ -109,42 +119,18 @@ function QuizSession({
     }
   }, [game, choices, pool, index, finished]);
 
-  // Blitz timer, paused while Settings is open.
-  useLayoutEffect(() => {
-    remainingRef.current = BLITZ_SECONDS * 1000;
-  }, [sessionId]);
-  useLayoutEffect(() => {
-    if (!isBlitz || finished || paused || !pool.length) return;
-    deadlineRef.current = Date.now() + remainingRef.current;
-    const id = window.setInterval(() => {
-      const ms = Math.max(0, deadlineRef.current - Date.now());
-      remainingRef.current = ms;
-      setTimeLeft(Math.ceil(ms / 1000));
-      if (ms === 0) {
-        window.clearInterval(id);
-        lockedRef.current = true;
-        clearPending();
-        setFinished(true);
-      }
-    }, 250);
-    return () => {
-      remainingRef.current = Math.max(0, deadlineRef.current - Date.now());
-      window.clearInterval(id);
-    };
-  }, [isBlitz, finished, paused, sessionId, pool.length, clearPending]);
-
   useEffect(() => {
     if (!finished || recordedRef.current) return;
     recordedRef.current = true;
-    onCompleteSession({ score, total: answered, bestStreak, accuracy, starred });
+    if (!isPractice) onCompleteSession({ score, total: answered, bestStreak, accuracy, starred });
     playSound('complete', soundEnabled);
     haptic('success');
-  }, [finished, score, answered, bestStreak, accuracy, starred, onCompleteSession, soundEnabled]);
+  }, [finished, isPractice, score, answered, bestStreak, accuracy, starred, onCompleteSession, soundEnabled]);
 
   const handleAnswer = useCallback(
     (id: string) => {
-      if (!target || lockedRef.current || finished || paused) return;
-      if (isBlitz && Date.now() >= deadlineRef.current) return;
+      if (!target || lockedRef.current || finished || paused || document.hidden) return;
+      if (isBlitz && round.expired) return;
       lockedRef.current = true;
       const correct = id === target.id;
       setPicked(id);
@@ -166,7 +152,6 @@ function QuizSession({
       const nextLives = !correct && !isBlitz ? lives - 1 : lives;
       const willFinish = nextLives <= 0 || (!isBlitz && index + 1 >= pool.length);
       const run = () => {
-        if (!advanceRef.current) return;
         clearPending();
         if (willFinish) {
           setFinished(true);
@@ -176,9 +161,9 @@ function QuizSession({
         setChoices(makeChoices(game, mode, pool, index + 1));
         setIndex(index + 1);
       };
-      advanceRef.current = { timer: window.setTimeout(run, correct ? 500 : isLocate ? 1500 : 1200), run };
+      feedback.start(correct ? 500 : isLocate ? 1500 : 1200, run);
     },
-    [target, finished, paused, isBlitz, isLocate, onRecordAnswer, soundEnabled, streak, lives, index, pool, game, mode, clearPending],
+    [target, finished, paused, isBlitz, isLocate, onRecordAnswer, soundEnabled, streak, lives, index, pool, game, mode, clearPending, feedback, round],
   );
 
   // Keyboard: 1-6 picks a choice; Enter/Space skips the feedback pause.
@@ -187,20 +172,22 @@ function QuizSession({
     const onKey = (e: KeyboardEvent) => {
       if (paused || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const onControl = e.target instanceof Element && e.target.closest('button, a[href], input, select, textarea, [contenteditable]');
-      if (!onControl && (e.key === 'Enter' || e.key === ' ') && advanceRef.current) {
+      if (!onControl && (e.key === 'Enter' || e.key === ' ') && picked !== null) {
         e.preventDefault();
-        advanceRef.current.run();
+        feedback.finish();
         return;
       }
+      if (e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable="true"]')) return;
       const n = Number(e.key);
       const c = Number.isInteger(n) && n >= 1 ? choices[n - 1] : undefined;
       if (c) handleAnswer(c.id);
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [finished, paused, choices, handleAnswer]);
+  }, [finished, paused, choices, handleAnswer, feedback, picked]);
 
-  const restart = (items: readonly GameItem[]) => {
+  const restart = (items: readonly GameItem[], practice = false) => {
+    setIsPractice(practice);
     clearPending();
     const q = buildItemQueue(items, {});
     setPool(q);
@@ -213,7 +200,6 @@ function QuizSession({
     setStreak(0);
     setBestStreak(0);
     setMissed([]);
-    setTimeLeft(BLITZ_SECONDS);
     setFinished(false);
     setPicked(null);
     recordedRef.current = false;
@@ -273,11 +259,11 @@ function QuizSession({
                 {starred ? <Star className="h-5 w-5 fill-current" strokeWidth={1.85} /> : <Sparkles className="h-5 w-5" strokeWidth={1.85} />}
               </div>
             </div>
-            <h2 className="mt-3 text-xl font-semibold tracking-tight">{starred ? 'Star earned!' : lives <= 0 ? 'Out of lives' : 'Session complete'}</h2>
+            <h2 className="mt-3 text-xl font-semibold tracking-tight">{isPractice ? 'Practice complete' : starred ? 'Star earned!' : lives <= 0 ? 'Out of lives' : 'Session complete'}</h2>
             <p className="mt-1 text-xs text-[var(--text-muted)]">
               {mode.title} · {packTitle}
             </p>
-            {!starred && (
+            {!starred && !isPractice && (
               <p className="mt-2 text-xs text-[var(--text-muted)]">{getStarRequirementHint({ isBlitz, poolLength: pool.length })}</p>
             )}
             <div className="mt-5 grid w-full grid-cols-3 gap-2">
@@ -318,7 +304,7 @@ function QuizSession({
             {missed.length > 0 && (
               <button
                 type="button"
-                onClick={() => restart(missed)}
+                onClick={() => restart(missed, true)}
                 className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] py-3.5 text-sm font-semibold text-white"
               >
                 <Sparkles className="h-4 w-4" strokeWidth={2} />
@@ -327,8 +313,7 @@ function QuizSession({
             )}
             <button
               type="button"
-              disabled={!packItems.length}
-              onClick={() => restart(packItems)}
+              onClick={() => restart(originalPool)}
               className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] py-3.5 text-sm font-semibold disabled:opacity-40"
               style={{ border: '1px solid var(--border-card)' }}
             >
@@ -377,7 +362,16 @@ function QuizSession({
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
             </button>
           </div>
-          <div className="flex items-center justify-center gap-1.5">
+          <RoundPause
+            paused={onBreak && !settingsOpen}
+            onPause={pause}
+            onResume={resume}
+            onLeave={() => {
+              clearPending();
+              onBack();
+            }}
+            details={isBlitz ? `${timeLeft} seconds left · ${score} correct` : `Question ${index + 1} of ${pool.length} · ${score} correct`}
+          >
             <span className="whitespace-nowrap text-xs font-medium text-[var(--text-muted)]" data-quiz-counter>
               {isBlitz ? `Score ${score}` : `${Math.min(index + 1, pool.length)} / ${pool.length}`}
             </span>
@@ -390,7 +384,7 @@ function QuizSession({
                 {streak}
               </span>
             )}
-          </div>
+          </RoundPause>
           <div className="flex min-w-0 items-center justify-self-end gap-2">
             {isBlitz ? (
               <div
@@ -441,12 +435,12 @@ function QuizSession({
             visual || isLocate ? 'shrink-0 py-4' : 'flex-1'
           } ${wasWrong ? 'animate-stage-error' : ''}`}
         >
-          {wasWrong && advanceRef.current && (
+          {wasWrong && (
             <button
               type="button"
               aria-label="Continue to next question"
               className="absolute inset-0 z-20"
-              onClick={() => advanceRef.current?.run()}
+              onClick={() => feedback.finish()}
             />
           )}
           <div key={questionKey} className="question-enter flex w-full flex-col items-center gap-3 px-2 text-center">
@@ -469,7 +463,7 @@ function QuizSession({
         <footer className={`mt-3 pt-1 ${visual || isLocate ? 'flex min-h-0 flex-1 flex-col pb-1' : 'shrink-0'}`}>
           {isLocate && game.Locator ? (
             <div className="flex min-h-0 flex-1 items-center">
-              <game.Locator items={packItems} targetId={target.id} picked={picked} answered={isAnswered} onPick={handleAnswer} />
+              <game.Locator items={originalPool} targetId={target.id} picked={picked} answered={isAnswered} onPick={handleAnswer} />
             </div>
           ) : (
             <div className={`grid grid-cols-2 ${visual ? 'h-full grid-rows-2 gap-2.5' : mode.kind === 'choice' && mode.choices === 6 ? 'gap-2' : 'gap-2.5'}`}>

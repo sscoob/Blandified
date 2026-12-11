@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -22,6 +22,7 @@ import {
   PACK_MODES,
   REGION_PACKS,
 } from '../lib/packs';
+import { useFocusTrap } from '../lib/useFocusTrap';
 import type { Country, CountryProgress, GameModeId, ModeBest, PackId } from '../types';
 
 interface PackMenuViewProps {
@@ -96,6 +97,9 @@ export function PackMenuView({
   onOpenSettings,
 }: PackMenuViewProps) {
   const [confirmReset, setConfirmReset] = useState(false);
+  const resetDialogRef = useRef<HTMLDivElement | null>(null);
+  const cancelResetRef = useRef<HTMLButtonElement | null>(null);
+  useFocusTrap(resetDialogRef, confirmReset, cancelResetRef);
 
   useEffect(() => {
     if (!confirmReset) return;
@@ -429,7 +433,7 @@ export function PackMenuView({
                 <button
                   type="button"
                   onClick={() => setConfirmReset(true)}
-                  className="btn-press flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--error)]"
+                  className="btn-press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--text-muted)] hover:text-[var(--error)]"
                   style={{ border: '1px solid var(--border)' }}
                 >
                   <RotateCcw className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -448,9 +452,11 @@ export function PackMenuView({
           onClick={() => setConfirmReset(false)}
         >
           <div
+            ref={resetDialogRef}
             role="dialog"
             aria-modal="true"
             aria-labelledby="reset-pack-title"
+            tabIndex={-1}
             className="surface-static animate-modal-pop w-full max-w-sm rounded-2xl p-5"
             onClick={(e) => e.stopPropagation()}
           >
@@ -463,9 +469,10 @@ export function PackMenuView({
             </p>
             <div className="mt-4 flex gap-2.5">
               <button
+                ref={cancelResetRef}
                 type="button"
                 onClick={() => setConfirmReset(false)}
-                className="btn-press flex-1 rounded-xl bg-[var(--surface-active)] py-2.5 text-sm font-medium text-[var(--text)]"
+                className="btn-press min-h-11 flex-1 rounded-xl bg-[var(--surface-active)] py-2.5 text-sm font-medium text-[var(--text)]"
               >
                 Cancel
               </button>
@@ -478,7 +485,7 @@ export function PackMenuView({
                   );
                   setConfirmReset(false);
                 }}
-                className="btn-press flex-1 rounded-xl bg-[var(--error)] py-2.5 text-sm font-semibold text-white"
+                className="btn-press min-h-11 flex-1 rounded-xl bg-[var(--error)] py-2.5 text-sm font-semibold text-white"
               >
                 Reset
               </button>

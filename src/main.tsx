@@ -4,10 +4,13 @@ import { App } from './App';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import './index.css';
 
+document.documentElement.toggleAttribute('data-ios-home', 'standalone' in navigator && navigator.standalone === true);
+
 if ('serviceWorker' in navigator) {
   const serviceWorker = navigator.serviceWorker;
   let hadController = Boolean(serviceWorker.controller);
   let checking = false;
+  let updateReady = false;
 
   async function checkForUpdate() {
     if (document.visibilityState !== 'visible' || checking) return;
@@ -22,17 +25,26 @@ if ('serviceWorker' in navigator) {
     }
   }
 
+  function reloadAtHome() {
+    if (!updateReady || document.visibilityState !== 'visible' || document.querySelector('[role="dialog"]')) return;
+    if (!['', '#', '#/', '#/atlas'].includes(window.location.hash)) return;
+    updateReady = false;
+    window.location.reload();
+  }
+
   function reloadOnUpdate() {
     if (!serviceWorker.controller) return;
     if (hadController) {
-      serviceWorker.removeEventListener('controllerchange', reloadOnUpdate);
-      window.location.reload();
+      updateReady = true;
+      reloadAtHome();
     }
     hadController = true;
   }
 
   document.addEventListener('visibilitychange', checkForUpdate);
   window.addEventListener('focus', checkForUpdate);
+  window.addEventListener('hashchange', reloadAtHome);
+  document.addEventListener('visibilitychange', reloadAtHome);
   serviceWorker.addEventListener('controllerchange', reloadOnUpdate);
 }
 

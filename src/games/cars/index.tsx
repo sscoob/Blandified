@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { BookOpen, Clock, Globe2, Grid2x2, Grid3x3, Layers, Shapes } from 'lucide-react';
 import { isItemMastered, matchesSearch } from '../engine.ts';
 import type { FaceRole, GameDef, GameItem, ReferenceProps } from '../types.ts';
-import { ReferencePager, ReferenceSearch } from '../../components/ReferenceSearch';
+import { ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { DetailSheet, FactList } from '../ui.tsx';
 import { CAR_BRANDS, CAR_BY_ID, needsDarkTile, type CarBrand } from './data.ts';
 
@@ -68,11 +68,35 @@ function renderDetail(item: GameItem) {
 
 function Reference({ items, progress }: ReferenceProps) {
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<ReferenceFilter>('all');
   const [open, setOpen] = useState<GameItem | null>(null);
-  const shown = useMemo(() => items.filter((i) => matchesSearch(carsGame, i, query, ['country', 'kind'])), [items, query]);
+  const filterCounts = useMemo(() => {
+    let mastered = 0;
+    let weak = 0;
+    let unseen = 0;
+    for (const i of items) {
+      const p = progress[i.id];
+      if (isItemMastered(p)) mastered++;
+      if ((p?.weakWeight ?? 0) > 0) weak++;
+      if (!p || p.correct + p.wrong === 0) unseen++;
+    }
+    return { mastered, weak, unseen };
+  }, [items, progress]);
+  const shown = useMemo(
+    () =>
+      items.filter((i) => {
+        const p = progress[i.id];
+        if (filter === 'mastered' && !isItemMastered(p)) return false;
+        if (filter === 'weak' && (p?.weakWeight ?? 0) === 0) return false;
+        if (filter === 'unseen' && p && p.correct + p.wrong > 0) return false;
+        return matchesSearch(carsGame, i, query, ['country', 'kind']);
+      }),
+    [items, progress, filter, query],
+  );
   return (
     <div className="flex flex-col gap-3">
       <ReferenceSearch label="Search brands" placeholder="Brand, country, or vehicle type" value={query} onChange={setQuery} />
+      <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
       <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
         {shown.length} of {items.length} brands
       </p>
@@ -95,9 +119,9 @@ function Reference({ items, progress }: ReferenceProps) {
         {shown.length === 0 && (
           <div className="py-6 text-center text-sm text-[var(--text-muted)]">
             <p>No brands match.</p>
-            {query && (
-              <button type="button" onClick={() => setQuery('')} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
-                Clear search
+            {(query || filter !== 'all') && (
+              <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
+                Reset filters
               </button>
             )}
           </div>

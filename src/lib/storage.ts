@@ -7,6 +7,8 @@ const STORE_NAME = 'kv';
 const DATA_KEY = 'state-v1';
 const FALLBACK_KEY = 'atlas-geo-state-v1';
 let lastSavedAt = 0;
+let pendingIdbSnapshot: (PersistedData & { savedAt: number }) | null = null;
+let idbWriteChain: Promise<void> | null = null;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
@@ -246,11 +248,23 @@ export async function savePersistedData(data: PersistedData): Promise<void> {
   } catch {
     // Quota or private browsing fallback
   }
-  try {
-    await idbSet(DATA_KEY, snapshot);
-  } catch {
-    // The localStorage mirror already holds this update if it is available.
+  // Coalesce rapid consecutive IndexedDB writes (e.g. Blitz mode) so only the newest snapshot writes.
+  pendingIdbSnapshot = snapshot;
+  if (!idbWriteChain) {
+    idbWriteChain = (async () => {
+      while (pendingIdbSnapshot) {
+        const next = pendingIdbSnapshot;
+        pendingIdbSnapshot = null;
+        try {
+          await idbSet(DATA_KEY, next);
+        } catch {
+          // The localStorage mirror already holds this update if it is available.
+        }
+      }
+      idbWriteChain = null;
+    })();
   }
+  return idbWriteChain;
 }
 
 /**

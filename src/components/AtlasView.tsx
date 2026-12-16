@@ -4,7 +4,7 @@ import { DetailSheet } from '../games/ui';
 import { isCountryMastered } from '../lib/packs';
 import { normalizeSearch } from '../lib/quiz';
 import type { Country, CountryProgress } from '../types';
-import { ReferencePager, ReferenceSearch } from './ReferenceSearch';
+import { ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from './ReferenceSearch';
 import { Flag } from './Flag';
 import { MapView } from './MapView';
 
@@ -17,8 +17,6 @@ interface AtlasViewProps {
   onOpenSettings: () => void;
 }
 
-type FilterTab = 'all' | 'mastered' | 'weak' | 'unseen';
-
 export function AtlasView({
   packTitle,
   packCountries,
@@ -28,10 +26,23 @@ export function AtlasView({
   onOpenSettings,
 }: AtlasViewProps) {
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<FilterTab>('all');
+  const [filter, setFilter] = useState<ReferenceFilter>('all');
   const [selected, setSelected] = useState<Country | null>(null);
 
   const byName = useMemo(() => [...packCountries].sort((a, b) => a.name.localeCompare(b.name)), [packCountries]);
+  const filterCounts = useMemo(() => {
+    let mastered = 0;
+    let weak = 0;
+    let unseen = 0;
+    for (const c of byName) {
+      const p = progressMap[c.code];
+      if (isCountryMastered(p)) mastered++;
+      if ((p?.weakWeight ?? 0) > 0) weak++;
+      if (!p || p.correct + p.wrong === 0) unseen++;
+    }
+    return { mastered, weak, unseen };
+  }, [byName, progressMap]);
+
   const filtered = useMemo(() => {
     const q = normalizeSearch(query);
     return byName.filter((c) => {
@@ -101,31 +112,7 @@ export function AtlasView({
         />
 
         {/* Filter Pills */}
-        <div className="flex gap-1.5 overflow-x-auto pb-0.5">
-          {(
-            [
-              ['all', 'All'],
-              ['mastered', 'Mastered'],
-              ['weak', 'Weak'],
-              ['unseen', 'Unseen'],
-            ] as const
-          ).map(([id, label]) => (
-            <button
-              key={id}
-              type="button"
-              aria-pressed={filter === id}
-              onClick={() => setFilter(id)}
-              className={`btn-press min-h-11 shrink-0 rounded-full px-3 py-1 text-xs font-medium ${
-                filter === id
-                  ? 'bg-[var(--accent)] text-white'
-                  : 'bg-[var(--surface)] text-[var(--text)]'
-              }`}
-              style={filter === id ? undefined : { border: '1px solid var(--border-card)' }}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
+        <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
 
         {/* Country List */}
         <div className="surface-static divide-y divide-[var(--border)] overflow-hidden rounded-2xl">

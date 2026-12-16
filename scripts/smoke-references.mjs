@@ -6,10 +6,12 @@ const scenarios = [
 ];
 
 async function exerciseReference(query, result, route) {
-  const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+  const frame = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
   const check = (condition, cause) => { if (!condition) throw new Error(cause); };
   const button = (text, scope = document) =>
     [...scope.querySelectorAll('button')].find((el) => el.textContent.trim() === text);
+  const filterButton = (prefix, scope = document) =>
+    [...scope.querySelectorAll('button[aria-pressed]')].find((el) => el.textContent.trim().startsWith(prefix));
   const input = document.querySelector('form[role="search"] input');
   check(input?.type === 'search' && input.enterKeyHint === 'search', 'Missing keyboard search field');
   const type = async (value) => {
@@ -55,12 +57,24 @@ async function exerciseReference(query, result, route) {
     await frame();
     check(document.querySelector('[data-periodic-table]'), 'Table view did not return');
   }
-  if (route.includes('/atlas')) {
-    button('Mastered').click();
+  if (route.includes('/atlas') || route.includes('monuments') || route.includes('cars')) {
+    const masteredBtn = filterButton('Mastered');
+    check(masteredBtn, 'Missing Mastered filter pill on ' + route);
+    masteredBtn.click();
     await type('zzzzzz');
-    button('Reset filters').click();
+    const resetBtn = button('Reset filters');
+    check(resetBtn, 'Missing Reset filters button on ' + route);
+    resetBtn.click();
     await frame();
-    check(input.value === '' && button('All').getAttribute('aria-pressed') === 'true', 'Atlas must reset query and progress filter');
+    check(input.value === '' && filterButton('All')?.getAttribute('aria-pressed') === 'true', 'Must reset query and progress filter on ' + route);
+  }
+  if (route.includes('elements')) {
+    await type('zzzzzz');
+    const resetBtn = button('Reset filters');
+    check(resetBtn, 'Missing Reset filters button on Elements empty search');
+    resetBtn.click();
+    await frame();
+    check(input.value === '' && document.querySelector('[data-periodic-table]'), 'Elements Reset filters did not return to table');
   }
 }
 

@@ -57,6 +57,19 @@ async function exerciseRound(game, blitz) {
   }
   const practice = () => [...document.querySelectorAll('button')].find(b => /Practice.*missed/i.test(b.textContent));
   await until(practice, 'Missing practice action');
+  // Tap the first missed item on the summary to verify detail inspection + paging
+  const missedButtons = [...document.querySelectorAll('section button')].filter(b => b.closest('section')?.querySelector('h3')?.textContent?.includes('Missed'));
+  if (missedButtons.length < 2) throw new Error('Expected tappable missed item buttons on summary');
+  missedButtons[0].click();
+  await until(() => document.querySelector('[role="dialog"]'), 'Tapping a missed item did not open DetailSheet');
+  const detailDialog = document.querySelector('[role="dialog"]');
+  const firstTitle = detailDialog.getAttribute('aria-label');
+  const nextBtn = [...detailDialog.querySelectorAll('button')].find(b => b.textContent.trim() === 'Next');
+  if (!nextBtn || nextBtn.disabled) throw new Error('Expected Next button in missed-item DetailSheet');
+  nextBtn.click();
+  await until(() => document.querySelector('[role="dialog"]')?.getAttribute('aria-label') !== firstTitle, 'Next did not advance missed-item DetailSheet');
+  document.querySelector('[role="dialog"] [aria-label="Close"]').click();
+  await until(() => !document.querySelector('[role="dialog"]'), 'Missed-item DetailSheet did not close');
   const modeRecord = () => {
     const data = JSON.parse(localStorage.getItem('atlas-geo-state-v1'));
     return game ? data.games.cars.modes['level-1:names'] : data.modes['level-1:four-countries'];

@@ -215,6 +215,63 @@ export function createRegionProjection(
   return proj;
 }
 
+export interface ProjectedFeature {
+  key: string;
+  code: string | null;
+  d: string;
+}
+
+interface ProjectedRegionCacheEntry {
+  features: readonly ProjectedFeature[];
+  graticule: string | null;
+}
+
+const MAX_PROJECTED_CACHE = 24;
+const projectedRegionCache = new Map<string, ProjectedRegionCacheEntry>();
+
+/**
+ * Bounded LRU cache for projected SVG path strings keyed by (region, width, height).
+ * Avoids re-projecting all 241 50m world-atlas polygons when flipping flashcards,
+ * paging Reference Atlas details, or advancing map questions.
+ */
+export function getProjectedRegionData(
+  region: MapRegion,
+  width: number,
+  height: number,
+): ProjectedRegionCacheEntry {
+  const safeW = Math.max(120, Math.round(width));
+  const safeH = Math.max(120, Math.round(height));
+  const key = `${region}:${safeW}x${safeH}`;
+  const hit = projectedRegionCache.get(key);
+  if (hit) {
+    // Refresh LRU order
+    projectedRegionCache.delete(key);
+    projectedRegionCache.set(key, hit);
+    return hit;
+  }
+
+  const projection = createRegionProjection(region, safeW, safeH);
+  const pathGen = geoPath(projection);
+  const rawGraticule = pathGen(getWorldGraticule());
+  const graticule = rawGraticule && !/NaN|Infinity/.test(rawGraticule) ? rawGraticule : null;
+
+  const atlas = getAtlasFeatures();
+  const features: ProjectedFeature[] = [];
+  for (const item of atlas) {
+    const d = pathGen(item.feature);
+    if (!d || /NaN|Infinity/.test(d)) continue;
+    features.push({ key: item.key, code: item.countryCode, d });
+  }
+
+  const entry: ProjectedRegionCacheEntry = { features, graticule };
+  if (projectedRegionCache.size >= MAX_PROJECTED_CACHE) {
+    const oldest = projectedRegionCache.keys().next().value;
+    if (oldest !== undefined) projectedRegionCache.delete(oldest);
+  }
+  projectedRegionCache.set(key, entry);
+  return entry;
+}
+
 export interface PinPoint {
   country: Country;
   x: number;

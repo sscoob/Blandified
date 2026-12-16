@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useMemo, type ReactNode } from 'react';
 import { ChevronRight, Settings } from 'lucide-react';
 import { getGamePackStats } from '../games/engine.ts';
 import { GAMES } from '../games/registry.ts';
@@ -78,11 +78,31 @@ export function BlandifiedHome({
   onOpenGame,
   onOpenSettings,
 }: Props) {
+  const gameStats = useMemo(
+    () =>
+      GAMES.map((g) => {
+        const p = games[g.id] ?? { items: {}, modes: {} };
+        return { game: g, stats: getGamePackStats(g, 'all', g.items, p) };
+      }),
+    [games],
+  );
+  const totalMastered = atlasMastered + gameStats.reduce((sum, x) => sum + x.stats.mastered, 0);
+  const totalItems = atlasTotal + gameStats.reduce((sum, x) => sum + x.stats.total, 0);
+
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]" data-blandified-home>
       <header className="sticky-header w-full">
         <div className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3">
-          <h1 className="text-[22px] font-semibold tracking-tight">Blandified</h1>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-[22px] font-semibold tracking-tight">Blandified</h1>
+            <span
+              className="tabular-nums inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"
+              style={{ border: '1px solid var(--border-card)' }}
+            >
+              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+              {totalMastered} / {totalItems}
+            </span>
+          </div>
           <button
             type="button"
             onClick={onOpenSettings}
@@ -113,10 +133,7 @@ export function BlandifiedHome({
           index={0}
           onClick={onOpenAtlas}
         />
-        {GAMES.map((g, i) => {
-          const p = games[g.id] ?? { items: {}, modes: {} };
-          const s = getGamePackStats(g, 'all', g.items, p);
-          return (
+        {gameStats.map(({ game: g, stats: s }, i) => (
             <GameCard
               key={g.id}
               id={g.id}
@@ -128,8 +145,7 @@ export function BlandifiedHome({
               index={i + 1}
               onClick={() => onOpenGame(g.id)}
             />
-          );
-        })}
+          ))}
         <p className="pt-3 text-center text-[11px] text-[var(--text-dim)]">More games coming soon.</p>
       </div>
     </div>

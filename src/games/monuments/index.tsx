@@ -4,7 +4,7 @@ import rawCredits from '../../data/monument-credits.json';
 import rawMonuments from '../../data/monuments.json';
 import { isItemMastered, matchesSearch } from '../engine.ts';
 import type { FaceRole, GameDef, GameItem, ReferenceProps } from '../types.ts';
-import { ReferencePager, ReferenceSearch } from '../../components/ReferenceSearch';
+import { ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { DetailSheet, FactList } from '../ui.tsx';
 
 export interface Monument {
@@ -118,11 +118,35 @@ function renderDetail(item: GameItem) {
 
 function Reference({ items, progress }: ReferenceProps) {
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<ReferenceFilter>('all');
   const [open, setOpen] = useState<GameItem | null>(null);
-  const shown = useMemo(() => items.filter((i) => matchesSearch(monumentsGame, i, query, ['country', 'city', 'continent'])), [items, query]);
+  const filterCounts = useMemo(() => {
+    let mastered = 0;
+    let weak = 0;
+    let unseen = 0;
+    for (const i of items) {
+      const p = progress[i.id];
+      if (isItemMastered(p)) mastered++;
+      if ((p?.weakWeight ?? 0) > 0) weak++;
+      if (!p || p.correct + p.wrong === 0) unseen++;
+    }
+    return { mastered, weak, unseen };
+  }, [items, progress]);
+  const shown = useMemo(
+    () =>
+      items.filter((i) => {
+        const p = progress[i.id];
+        if (filter === 'mastered' && !isItemMastered(p)) return false;
+        if (filter === 'weak' && (p?.weakWeight ?? 0) === 0) return false;
+        if (filter === 'unseen' && p && p.correct + p.wrong > 0) return false;
+        return matchesSearch(monumentsGame, i, query, ['country', 'city', 'continent']);
+      }),
+    [items, progress, filter, query],
+  );
   return (
     <div className="flex flex-col gap-3">
       <ReferenceSearch label="Search monuments" placeholder="Monument, city, country, or continent" value={query} onChange={setQuery} />
+      <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
       <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
         {shown.length} of {items.length} monuments
       </p>
@@ -130,7 +154,13 @@ function Reference({ items, progress }: ReferenceProps) {
         {shown.map((i) => {
           const m = mon(i);
           return (
-            <button key={i.id} type="button" onClick={() => setOpen(i)} className="surface-card flex flex-col gap-2 rounded-2xl p-2 text-left">
+            <button
+              key={i.id}
+              type="button"
+              onClick={() => setOpen(i)}
+              className="surface-card flex flex-col gap-2 rounded-2xl p-2 text-left"
+              style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 180px' }}
+            >
               <Photo m={m} role="thumb" />
               <div className="px-1 pb-1">
                 <div className="flex items-center gap-1 text-[13px] font-semibold leading-tight">
@@ -146,9 +176,9 @@ function Reference({ items, progress }: ReferenceProps) {
       {shown.length === 0 && (
         <div className="py-6 text-center text-sm text-[var(--text-muted)]">
           <p>No monuments match.</p>
-          {query && (
-            <button type="button" onClick={() => setQuery('')} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
-              Clear search
+          {(query || filter !== 'all') && (
+            <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
+              Reset filters
             </button>
           )}
         </div>

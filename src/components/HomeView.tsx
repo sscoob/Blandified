@@ -84,6 +84,24 @@ export function HomeView({
     [activeCountries, progressMap, modesMap],
   );
 
+  const difficultyCards = useMemo(
+    () =>
+      DIFFICULTY_PACKS.map((pack) => {
+        const packCountries = getPackCountries(pack.id, activeCountries, progressMap);
+        return { pack, stats: getPackStats(pack.id, packCountries, progressMap, modesMap) };
+      }),
+    [activeCountries, progressMap, modesMap],
+  );
+
+  const regionCards = useMemo(
+    () =>
+      REGION_PACKS.map((pack) => {
+        const packCountries = getPackCountries(pack.id, activeCountries, progressMap);
+        return { pack, stats: getPackStats(pack.id, packCountries, progressMap, modesMap) };
+      }),
+    [activeCountries, progressMap, modesMap],
+  );
+
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
       <header className="sticky-header w-full">
@@ -159,10 +177,7 @@ export function HomeView({
             </h2>
           </div>
           <div className="grid grid-cols-3 gap-2.5">
-            {DIFFICULTY_PACKS.map((pack, idx) => {
-              const packCountries = getPackCountries(pack.id, activeCountries, progressMap);
-              const stats = getPackStats(pack.id, packCountries, progressMap, modesMap);
-              return (
+            {difficultyCards.map(({ pack, stats }, idx) => (
                 <button
                   key={pack.id}
                   type="button"
@@ -195,8 +210,7 @@ export function HomeView({
                     </div>
                   </div>
                 </button>
-              );
-            })}
+              ))}
           </div>
         </section>
 
@@ -208,10 +222,7 @@ export function HomeView({
             </h2>
           </div>
           <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
-            {REGION_PACKS.map((pack, idx) => {
-              const packCountries = getPackCountries(pack.id, activeCountries, progressMap);
-              const stats = getPackStats(pack.id, packCountries, progressMap, modesMap);
-              return (
+            {regionCards.map(({ pack, stats }, idx) => (
                 <button
                   key={pack.id}
                   type="button"
@@ -235,8 +246,7 @@ export function HomeView({
                     </div>
                   </div>
                 </button>
-              );
-            })}
+              ))}
           </div>
         </section>
 

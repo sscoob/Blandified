@@ -11,7 +11,7 @@ import {
   MapPin,
   Type,
 } from 'lucide-react';
-import { ReferencePager, ReferenceSearch } from '../../components/ReferenceSearch';
+import { ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { normalizeSearch } from '../../lib/quiz';
 import { isItemMastered } from '../engine.ts';
 import type { GameDef, GameItem, LocatorProps, ReferenceProps } from '../types.ts';
@@ -202,24 +202,45 @@ function Locator({ items, targetId, picked, answered, onPick }: LocatorProps) {
 function Reference({ items, progress }: ReferenceProps) {
   const [open, setOpen] = useState<ChemElement | null>(null);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<ReferenceFilter>('all');
   const [view, setView] = useState<'table' | 'list'>('table');
   const inPack = useMemo(() => new Set(items.map((i) => i.id)), [items]);
   const search = normalizeSearch(query);
+  const filterCounts = useMemo(() => {
+    let mastered = 0;
+    let weak = 0;
+    let unseen = 0;
+    for (const e of ELEMENTS) {
+      const p = progress[e.id];
+      if (isItemMastered(p)) mastered++;
+      if ((p?.weakWeight ?? 0) > 0) weak++;
+      if (!p || p.correct + p.wrong === 0) unseen++;
+    }
+    return { mastered, weak, unseen };
+  }, [progress]);
   const matches = useMemo(() => {
-    if (!search) return ELEMENTS;
+    const passesFilter = (element: ChemElement) => {
+      const p = progress[element.id];
+      if (filter === 'mastered') return isItemMastered(p);
+      if (filter === 'weak') return (p?.weakWeight ?? 0) > 0;
+      if (filter === 'unseen') return !p || p.correct + p.wrong === 0;
+      return true;
+    };
+    if (!search) return ELEMENTS.filter(passesFilter);
     const exact = ELEMENT_BY_ID.get(search);
     const result = ELEMENTS.filter((element) => {
-      if (element === exact) return false;
+      if (element === exact || !passesFilter(element)) return false;
       return normalizeSearch(element.name).includes(search) ||
         String(element.number) === search ||
         element.aliases?.some((alias) => normalizeSearch(alias).includes(search));
     });
-    return exact ? [exact, ...result] : result;
-  }, [search]);
+    return exact && passesFilter(exact) ? [exact, ...result] : result;
+  }, [search, filter, progress]);
+  const showList = Boolean(search) || filter !== 'all' || view === 'list';
   return (
     <div className="flex flex-col gap-4">
       <ReferenceSearch label="Find an element" placeholder="Name, symbol, or atomic number" value={query} onChange={setQuery} />
-      {!search && (
+      {!search && filter === 'all' && (
         <div className="surface-static grid grid-cols-2 gap-1 rounded-xl p-1" role="group" aria-label="Element view">
           {(['table', 'list'] as const).map((choice) => (
             <button
@@ -234,7 +255,8 @@ function Reference({ items, progress }: ReferenceProps) {
           ))}
         </div>
       )}
-      {search || view === 'list' ? (
+      {showList && <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />}
+      {showList ? (
         matches.length ? (
           <>
             <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
@@ -242,7 +264,7 @@ function Reference({ items, progress }: ReferenceProps) {
             </p>
             <ul className="surface-static divide-y divide-[var(--border)] overflow-hidden rounded-2xl">
               {matches.map((e) => (
-                <li key={e.id}>
+                <li key={e.id} style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 48px' }}>
                   <button type="button" onClick={() => setOpen(e)} className="btn-press flex min-h-12 w-full items-center gap-3 px-3 text-left hover:bg-[var(--surface-active)]">
                     <span className="w-8 shrink-0 tabular-nums text-[var(--text-muted)]">{e.number}</span>
                     <span className="flex min-w-0 flex-1 items-center gap-1.5 font-medium">
@@ -257,7 +279,16 @@ function Reference({ items, progress }: ReferenceProps) {
               ))}
             </ul>
           </>
-        ) : <p role="status" className="px-1 text-sm text-[var(--text-muted)]">No matching elements.</p>
+        ) : (
+          <div className="py-6 text-center text-sm text-[var(--text-muted)]">
+            <p role="status">No matching elements.</p>
+            {(query || filter !== 'all') && (
+              <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
+                Reset filters
+              </button>
+            )}
+          </div>
+        )
       ) : (
         <>
           <PeriodicTable

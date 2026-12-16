@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, Flame, Heart, RotateCcw, Settings, Sparkles, Star, Timer, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Flame, Heart, RotateCcw, Settings, Sparkles, Star, Timer, X } from 'lucide-react';
+import { ReferencePager } from '../components/ReferenceSearch';
 import { evaluateStarEarned, getStarRequirementHint } from '../lib/packs.ts';
 import { haptic, playSound } from '../lib/sound.ts';
 import { ShareResultButton } from '../components/ShareResultButton.tsx';
 import { buildItemChoices, buildItemQueue } from './engine.ts';
 import type { ChoiceModeDef, GameDef, GameItem, ItemProgress, LocateModeDef } from './types.ts';
+import { DetailSheet } from './ui.tsx';
 
 import { BLITZ_SECONDS, useQuizTiming } from '../lib/useQuizTiming';
 import { RoundPause } from '../components/RoundPause';
@@ -74,6 +76,7 @@ function QuizSession({
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [missed, setMissed] = useState<GameItem[]>([]);
+  const [inspectedMissed, setInspectedMissed] = useState<GameItem | null>(null);
   const [finished, setFinished] = useState(false);
   const [picked, setPicked] = useState<string | null>(null);
 
@@ -189,7 +192,7 @@ function QuizSession({
   const restart = (items: readonly GameItem[], practice = false) => {
     setIsPractice(practice);
     clearPending();
-    const q = buildItemQueue(items, {});
+    const q = buildItemQueue(items, progress);
     setPool(q);
     setSessionId((s) => s + 1);
     setIndex(0);
@@ -200,6 +203,7 @@ function QuizSession({
     setStreak(0);
     setBestStreak(0);
     setMissed([]);
+    setInspectedMissed(null);
     setFinished(false);
     setPicked(null);
     recordedRef.current = false;
@@ -287,7 +291,12 @@ function QuizSession({
               </div>
               <div className="surface-static flex max-h-64 flex-col divide-y divide-[var(--border)] overflow-y-auto rounded-2xl">
                 {missed.map((m) => (
-                  <div key={m.id} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => setInspectedMissed(m)}
+                    className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-active)] active:bg-[var(--surface-active)]"
+                  >
                     <div className="w-12 shrink-0">{game.renderFace(m, mode.kind === 'choice' && mode.prompt === 'photo' ? 'photo' : thumbFace(game), 'thumb')}</div>
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{m.name}</div>
@@ -295,10 +304,17 @@ function QuizSession({
                         <div className="truncate text-xs text-[var(--text-muted)]">{game.faceText(m, mode.answer)}</div>
                       )}
                     </div>
-                  </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-dim)]" aria-hidden="true" />
+                  </button>
                 ))}
               </div>
             </section>
+          )}
+          {inspectedMissed && (
+            <DetailSheet title={inspectedMissed.name} onClose={() => setInspectedMissed(null)}>
+              {game.renderDetail(inspectedMissed)}
+              <ReferencePager items={missed} selected={inspectedMissed} onSelect={setInspectedMissed} />
+            </DetailSheet>
           )}
           <div className="flex flex-col gap-2.5">
             {missed.length > 0 && (

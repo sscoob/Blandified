@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   ArrowLeftRight,
   Check,
+  ChevronRight,
   Compass,
   Eye,
   EyeOff,
@@ -16,6 +17,7 @@ import {
   X,
 } from 'lucide-react';
 import { COUNTRY_BY_CODE, flagUrl } from '../data/countries';
+import { DetailSheet } from '../games/ui';
 import type { MapRegion } from '../lib/mapData';
 import { evaluateStarEarned, getStarRequirementHint, PACK_BY_ID, PACK_MODES } from '../lib/packs';
 import { buildChoices, buildPrioritizedQueue } from '../lib/quiz';
@@ -29,6 +31,7 @@ import type {
 } from '../types';
 import { Flag } from './Flag';
 import { MapView } from './MapView';
+import { ReferencePager } from './ReferenceSearch';
 import { ShareResultButton } from './ShareResultButton';
 
 interface QuizViewProps {
@@ -132,6 +135,7 @@ function QuizSession({
   const [streak, setStreak] = useState(0);
   const [bestStreak, setBestStreak] = useState(0);
   const [missedCodes, setMissedCodes] = useState<string[]>([]);
+  const [inspectedMissed, setInspectedMissed] = useState<Country | null>(null);
   const [finished, setFinished] = useState(false);
 
   // Per-question state
@@ -232,7 +236,7 @@ function QuizSession({
   const restartWithPool = useCallback((pool: readonly Country[], practice = false) => {
     setIsPractice(practice);
     stopQuestion();
-    const queue = buildPrioritizedQueue(pool, {});
+    const queue = buildPrioritizedQueue(pool, progressMap);
     setSessionPool(queue);
     setSessionId((id) => id + 1);
     setQuestionIndex(0);
@@ -244,6 +248,7 @@ function QuizSession({
     setStreak(0);
     setBestStreak(0);
     setMissedCodes([]);
+    setInspectedMissed(null);
     setFinished(false);
     setSelectedCode(null);
     setEliminatedCodes([]);
@@ -251,7 +256,7 @@ function QuizSession({
     setMapRegionHint(false);
     setWrongMapLabel(null);
     sessionRecordedRef.current = false;
-  }, [allActiveCountries, modeId, stopQuestion]);
+  }, [allActiveCountries, modeId, progressMap, stopQuestion]);
 
   const leaveQuiz = () => {
     stopQuestion();
@@ -500,16 +505,49 @@ function QuizSession({
               </div>
               <div className="surface-static flex max-h-52 flex-col divide-y divide-[var(--border)] overflow-y-auto rounded-2xl">
                 {missedCountries.map((c) => (
-                  <div key={c.code} className="flex items-center gap-3 px-3.5 py-2.5">
+                  <button
+                    key={c.code}
+                    type="button"
+                    onClick={() => setInspectedMissed(c)}
+                    className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-active)] active:bg-[var(--surface-active)]"
+                  >
                     <Flag code={c.code} name={c.name} className="w-10 shrink-0 rounded-[4px]" />
                     <div className="min-w-0 flex-1">
                       <div className="truncate text-sm font-medium">{c.name}</div>
                       <div className="truncate text-xs text-[var(--text-muted)]">{c.capital}</div>
                     </div>
-                  </div>
+                    <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-dim)]" aria-hidden="true" />
+                  </button>
                 ))}
               </div>
             </section>
+          )}
+
+          {inspectedMissed && (
+            <DetailSheet title={inspectedMissed.name} onClose={() => setInspectedMissed(null)}>
+              <div className="flex flex-col gap-4 pb-2">
+                <div className="flex items-center gap-3.5">
+                  <Flag code={inspectedMissed.code} name={inspectedMissed.name} priority className="w-16 shrink-0 rounded-lg" />
+                  <div>
+                    <h3 className="text-lg font-semibold leading-tight">{inspectedMissed.name}</h3>
+                    <p className="mt-0.5 text-sm text-[var(--text-muted)]">{inspectedMissed.capital}</p>
+                    <p className="mt-0.5 text-xs text-[var(--text-muted)]">
+                      {inspectedMissed.continent} · Level {inspectedMissed.difficulty}
+                    </p>
+                  </div>
+                </div>
+                <MapView
+                  region={inspectedMissed.continent}
+                  mode="preview"
+                  activeCountries={allActiveCountries}
+                  highlightCode={inspectedMissed.code}
+                  resetKey={inspectedMissed.code}
+                  interactive
+                  className="h-52 w-full shrink-0"
+                />
+              </div>
+              <ReferencePager items={missedCountries} selected={inspectedMissed} onSelect={setInspectedMissed} />
+            </DetailSheet>
           )}
 
           <div className="flex flex-col gap-2.5">

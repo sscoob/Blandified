@@ -370,6 +370,7 @@ export function FlashcardsView({
               onClick={() => restart(packCountries)}
               disabled={!packCountries.length}
               className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] py-3.5 text-sm font-semibold disabled:opacity-40"
+              style={{ border: '1px solid var(--border-card)' }}
             >
               <RotateCcw className="h-4 w-4" strokeWidth={2} />
               Study Deck Again
@@ -411,7 +412,7 @@ export function FlashcardsView({
               type="button"
               onClick={() => changeFrontMode('flag')}
               aria-pressed={frontMode === 'flag'}
-              className={`flex items-center gap-1 rounded-[9px] px-2.5 py-1 font-medium transition-colors ${
+              className={`flex min-h-9 items-center gap-1 rounded-[9px] px-3 py-1 font-medium transition-colors ${
                 frontMode === 'flag'
                   ? 'bg-[var(--surface-active)] text-[var(--text)]'
                   : 'text-[var(--text-muted)]'
@@ -424,7 +425,7 @@ export function FlashcardsView({
               type="button"
               onClick={() => changeFrontMode('map')}
               aria-pressed={frontMode === 'map'}
-              className={`flex items-center gap-1 rounded-[9px] px-2.5 py-1 font-medium transition-colors ${
+              className={`flex min-h-9 items-center gap-1 rounded-[9px] px-3 py-1 font-medium transition-colors ${
                 frontMode === 'map'
                   ? 'bg-[var(--surface-active)] text-[var(--text)]'
                   : 'text-[var(--text-muted)]'

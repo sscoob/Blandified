@@ -1,16 +1,75 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { geoPath } from 'd3-geo';
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Minus, Plus, RotateCcw } from 'lucide-react';
 import { shouldSuppressMapTap } from '../lib/gestures';
 import {
   createRegionProjection,
-  getAtlasFeatures,
-  getWorldGraticule,
+  getProjectedRegionData,
   separateOverlappingPins,
   type MapRegion,
   type PinPoint,
+  type ProjectedFeature,
 } from '../lib/mapData';
 import type { Country } from '../types';
+
+const MapStaticLayers = memo(function MapStaticLayers({
+  graticulePath,
+  dim,
+  playable,
+  canTapPlayable,
+  onTapCountry,
+}: {
+  graticulePath: string | null;
+  dim: readonly ProjectedFeature[];
+  playable: readonly ProjectedFeature[];
+  canTapPlayable: boolean;
+  onTapCountry: (code: string | null) => void;
+}) {
+  return (
+    <>
+      {graticulePath && (
+        <path
+          d={graticulePath}
+          fill="none"
+          stroke="var(--map-graticule)"
+          strokeWidth={0.6}
+          vectorEffect="non-scaling-stroke"
+          style={{ pointerEvents: 'none' }}
+        />
+      )}
+
+      {dim.map((f) => (
+        <path
+          key={f.key}
+          d={f.d}
+          fill="var(--map-land-dim)"
+          stroke="var(--map-land-dim-stroke)"
+          strokeWidth={0.75}
+          vectorEffect="non-scaling-stroke"
+          strokeLinejoin="round"
+          style={{ pointerEvents: 'none' }}
+        />
+      ))}
+
+      {playable.map((f) => {
+        const canTap = canTapPlayable && f.code !== null;
+        return (
+          <path
+            key={f.key}
+            d={f.d}
+            fill="var(--map-land-playable)"
+            stroke="var(--map-border-playable)"
+            strokeWidth={0.85}
+            vectorEffect="non-scaling-stroke"
+            strokeLinejoin="round"
+            onClick={canTap ? () => onTapCountry(f.code) : undefined}
+            className={canTap ? 'map-country-playable cursor-pointer' : undefined}
+            data-country-code={f.code ?? undefined}
+          />
+        );
+      })}
+    </>
+  );
+});
 
 interface MapViewProps {
   region: MapRegion;
@@ -96,15 +155,40 @@ export function MapView({
     captured: boolean;
   } | null>(null);
   const suppressTapRef = useRef(false);
+  const rafRef = useRef<number | null>(null);
+  const pendingTransformRef = useRef<Transform | null>(null);
+
+  const scheduleTransform = useCallback((next: Transform) => {
+    pendingTransformRef.current = next;
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(() => {
+      rafRef.current = null;
+      if (pendingTransformRef.current) {
+        setTransform(pendingTransformRef.current);
+        pendingTransformRef.current = null;
+      }
+    });
+  }, []);
+
+  const cancelScheduledTransform = useCallback(() => {
+    if (rafRef.current !== null) {
+      window.cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    pendingTransformRef.current = null;
+  }, []);
+
+  useEffect(() => cancelScheduledTransform, [cancelScheduledTransform]);
 
   // Reset pan/zoom and gesture state synchronously before next question paints
   useLayoutEffect(() => {
+    cancelScheduledTransform();
     setAnimateTransform(false);
     setTransform({ x: 0, y: 0, k: 1 });
     pointersRef.current.clear();
     gestureRef.current = null;
     suppressTapRef.current = false;
-  }, [region, resetKey]);
+  }, [region, resetKey, cancelScheduledTransform]);
 
   // If user guessed wrong while zoomed in during Locate on Map, smoothly zoom back to 1x ONCE
   // so they immediately see where the highlighted emerald country sits without fighting manual zoom.
@@ -147,22 +231,10 @@ export function MapView({
     [region, size.w, size.h],
   );
 
-  const graticulePath = useMemo(() => {
-    const d = geoPath(projection)(getWorldGraticule());
-    return d && !/NaN|Infinity/.test(d) ? d : null;
-  }, [projection]);
-
-  const renderedFeatures = useMemo(() => {
-    const pathGen = geoPath(projection);
-    const atlas = getAtlasFeatures();
-    const out: Array<{ key: string; code: string | null; d: string }> = [];
-    for (const item of atlas) {
-      const d = pathGen(item.feature);
-      if (!d || /NaN|Infinity/.test(d)) continue;
-      out.push({ key: item.key, code: item.countryCode, d });
-    }
-    return out;
-  }, [projection]);
+  const { features: renderedFeatures, graticule: graticulePath } = useMemo(
+    () => getProjectedRegionData(region, size.w, size.h),
+    [region, size.w, size.h],
+  );
 
   // Playable countries strictly scoped to the active region when viewing a continent
   const playableSet = useMemo(() => {
@@ -279,7 +351,7 @@ export function MapView({
         }
       }
       if (g.startTransform.k <= 1.01) return;
-      setTransform(
+      scheduleTransform(
         clampTransform(
           {
             x: g.startTransform.x + rawDx,
@@ -301,7 +373,7 @@ export function MapView({
       const dy = center.y - g.startCenter.y;
       g.hadMultiTouch = true;
       suppressTapRef.current = true;
-      setTransform(
+      scheduleTransform(
         clampTransform(
           {
             x: g.startTransform.x * (nextK / g.startTransform.k) + dx,
@@ -317,6 +389,11 @@ export function MapView({
 
   const handlePointerUpOrCancel = (e: React.PointerEvent<SVGSVGElement>) => {
     if (!interactive || !pointersRef.current.has(e.pointerId)) return;
+    if (pendingTransformRef.current) {
+      const finalTransform = pendingTransformRef.current;
+      cancelScheduledTransform();
+      setTransform(finalTransform);
+    }
     const g = gestureRef.current;
     const suppress = g ? shouldSuppressMapTap(g.maxTravel, g.hadMultiTouch) : false;
     pointersRef.current.delete(e.pointerId);
@@ -342,11 +419,16 @@ export function MapView({
     }
   };
 
-  const handleTap = (code: string | null) => {
-    if (mode !== 'locate' || !onSelectCountry || !code) return;
+  const onSelectCountryRef = useRef(onSelectCountry);
+  onSelectCountryRef.current = onSelectCountry;
+  const modeRef = useRef(mode);
+  modeRef.current = mode;
+
+  const handleTap = useCallback((code: string | null) => {
+    if (modeRef.current !== 'locate' || !onSelectCountryRef.current || !code) return;
     if (suppressTapRef.current) return;
-    onSelectCountry(code);
-  };
+    onSelectCountryRef.current(code);
+  }, []);
 
   const zoomBy = (factor: number) => {
     setAnimateTransform(true);
@@ -383,9 +465,9 @@ export function MapView({
   const groupTransform = `translate(${cx + transform.x}, ${cy + transform.y}) scale(${transform.k}) translate(${-cx}, ${-cy})`;
 
   const sortedFeatures = useMemo(() => {
-    const dim: typeof renderedFeatures = [];
-    const playable: typeof renderedFeatures = [];
-    const active: typeof renderedFeatures = [];
+    const dim: ProjectedFeature[] = [];
+    const playable: ProjectedFeature[] = [];
+    const active: ProjectedFeature[] = [];
     for (const f of renderedFeatures) {
       const isHighlighted = f.code !== null && f.code === highlightCode;
       const isWrong = f.code !== null && f.code === wrongCode;
@@ -416,7 +498,7 @@ export function MapView({
       <svg
         ref={svgRef}
         viewBox={`0 0 ${size.w} ${size.h}`}
-        className="block h-full w-full select-none"
+        className="absolute inset-0 block h-full w-full select-none"
         style={{ touchAction: interactive ? 'none' : 'manipulation' }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
@@ -434,50 +516,14 @@ export function MapView({
               : 'none',
           }}
         >
-          {/* Subtle cartographic graticule for quiet-luxury atlas depth */}
-          {graticulePath && (
-            <path
-              d={graticulePath}
-              fill="none"
-              stroke="var(--map-graticule)"
-              strokeWidth={0.6}
-              vectorEffect="non-scaling-stroke"
-              style={{ pointerEvents: 'none' }}
-            />
-          )}
-
-          {/* Layer 1: Out-of-region / non-playable land (clearly dimmed, non-interactive) */}
-          {sortedFeatures.dim.map((f) => (
-            <path
-              key={f.key}
-              d={f.d}
-              fill="var(--map-land-dim)"
-              stroke="var(--map-land-dim-stroke)"
-              strokeWidth={0.75}
-              vectorEffect="non-scaling-stroke"
-              strokeLinejoin="round"
-              style={{ pointerEvents: 'none' }}
-            />
-          ))}
-
-          {/* Layer 2: Playable countries with crisp non-scaling internal borders (0.85 keeps narrow islands like Japan/Philippines bright) */}
-          {sortedFeatures.playable.map((f) => {
-            const canTap = mode === 'locate' && f.code !== null;
-            return (
-              <path
-                key={f.key}
-                d={f.d}
-                fill="var(--map-land-playable)"
-                stroke="var(--map-border-playable)"
-                strokeWidth={0.85}
-                vectorEffect="non-scaling-stroke"
-                strokeLinejoin="round"
-                onClick={canTap ? () => handleTap(f.code) : undefined}
-                className={canTap ? 'map-country-playable cursor-pointer' : undefined}
-                data-country-code={f.code ?? undefined}
-              />
-            );
-          })}
+          {/* Static Layers 1-2 + Graticule (memoized so pan/pinch never re-reconciles 226+ paths) */}
+          <MapStaticLayers
+            graticulePath={graticulePath}
+            dim={sortedFeatures.dim}
+            playable={sortedFeatures.playable}
+            canTapPlayable={mode === 'locate'}
+            onTapCountry={handleTap}
+          />
 
           {/* Layer 3: Highlighted & wrong countries rendered on top with crisp contrasting stroke */}
           {sortedFeatures.active.map((f) => {

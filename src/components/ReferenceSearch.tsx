@@ -51,6 +51,50 @@ export function ReferenceSearch({ label, placeholder, value, onChange }: SearchP
   );
 }
 
+export type ReferenceFilter = 'all' | 'mastered' | 'weak' | 'unseen';
+
+const FILTER_TABS: readonly [ReferenceFilter, string][] = [
+  ['all', 'All'],
+  ['mastered', 'Mastered'],
+  ['weak', 'Weak'],
+  ['unseen', 'Unseen'],
+];
+
+export function ReferenceFilterBar({
+  value,
+  onChange,
+  counts,
+}: {
+  value: ReferenceFilter;
+  onChange: (next: ReferenceFilter) => void;
+  counts?: Partial<Record<ReferenceFilter, number>>;
+}) {
+  return (
+    <div className="flex gap-1.5 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
+      {FILTER_TABS.map(([id, label]) => {
+        const count = counts?.[id];
+        return (
+          <button
+            key={id}
+            type="button"
+            aria-pressed={value === id}
+            onClick={() => onChange(id)}
+            className={`btn-press min-h-11 shrink-0 rounded-full px-3.5 py-1 text-xs font-medium tabular-nums ${
+              value === id
+                ? 'bg-[var(--accent)] text-white'
+                : 'bg-[var(--surface)] text-[var(--text)]'
+            }`}
+            style={value === id ? undefined : { border: '1px solid var(--border-card)' }}
+          >
+            {label}
+            {typeof count === 'number' && id !== 'all' && count > 0 ? ` (${count})` : ''}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
 export function ReferencePager<T>({ items, selected, onSelect }: {
   items: readonly T[];
   selected: T;

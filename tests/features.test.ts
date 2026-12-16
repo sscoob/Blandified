@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { getProjectedRegionData } from '../src/lib/mapData';
 import { clearResume, isResumePath, readResume, saveResume } from '../src/lib/resume';
 import { formatResultText } from '../src/lib/share';
 import { buildExportPayload, createEmptyData, loadPersistedData, parseImportPayload, sanitizePersistedData, savePersistedData } from '../src/lib/storage';
@@ -165,5 +166,57 @@ describe('Header position setting sanitization', () => {
     expect(sanitizePersistedData({ settings: { headerPosition: 'lower' } }).settings.headerPosition).toBe('lower');
     expect(sanitizePersistedData({ settings: { headerPosition: 'auto' } }).settings.headerPosition).toBe('auto');
     expect(sanitizePersistedData({ settings: { headerPosition: 'bogus' } }).settings.headerPosition).toBe('auto');
+  });
+});
+
+describe('Performance guardrails', () => {
+  it('caches projected region SVG paths for identical dimensions and refreshes on resize', () => {
+    const first = getProjectedRegionData('Europe', 360, 480);
+    const second = getProjectedRegionData('Europe', 360, 480);
+    const resized = getProjectedRegionData('Europe', 420, 480);
+    expect(second).toBe(first);
+    expect(first.features.length).toBeGreaterThan(200);
+    expect(resized).not.toBe(first);
+  });
+
+  it('coalesces rapid IndexedDB writes so only the newest snapshot is written', async () => {
+    const storage = fakeStorage();
+    installWindow(storage);
+    const written: unknown[] = [];
+    let releaseFirstOpen: (() => void) | null = null;
+    vi.stubGlobal('indexedDB', {
+      open: () => {
+        const tx = {
+          objectStore: () => ({
+            put: (value: unknown) => {
+              written.push(value);
+              queueMicrotask(() => tx.oncomplete());
+            },
+          }),
+          oncomplete: () => {},
+        };
+        const req = {
+          result: { transaction: () => tx, close: () => {} },
+          onsuccess: () => {},
+        };
+        if (!releaseFirstOpen) {
+          releaseFirstOpen = () => req.onsuccess();
+        } else {
+          queueMicrotask(() => req.onsuccess());
+        }
+        return req;
+      },
+    });
+    const d1 = createEmptyData();
+    const d2 = createEmptyData();
+    const d3 = createEmptyData();
+    d3.settings.theme = 'light';
+    const p1 = savePersistedData(d1);
+    const p2 = savePersistedData(d2);
+    const p3 = savePersistedData(d3);
+    releaseFirstOpen!();
+    await Promise.all([p1, p2, p3]);
+    expect(written.length).toBeLessThanOrEqual(2);
+    expect((written.at(-1) as { settings: { theme: string } }).settings.theme).toBe('light');
   });
 });

@@ -112,7 +112,9 @@ function QuizSession({
   // Warm up the next few images so questions never flash empty.
   useEffect(() => {
     if (!game.preloadUrl || finished) return;
-    const ahead = [...choices, ...pool.slice(index + 1, index + 4)];
+    // Blitz laps the pool, so look ahead with wrap-around instead of slicing past the end.
+    const upcoming = [1, 2, 3].map((o) => pool[isBlitz ? (index + o) % pool.length : index + o]);
+    const ahead = [...choices, ...upcoming.filter((i): i is GameItem => Boolean(i))];
     for (const item of ahead) {
       const url = game.preloadUrl(item);
       if (url) {
@@ -120,7 +122,7 @@ function QuizSession({
         img.src = url;
       }
     }
-  }, [game, choices, pool, index, finished]);
+  }, [game, choices, pool, index, finished, isBlitz]);
 
   useEffect(() => {
     if (!finished || recordedRef.current) return;

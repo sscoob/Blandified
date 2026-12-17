@@ -180,6 +180,9 @@ export function MapView({
 
   useEffect(() => cancelScheduledTransform, [cancelScheduledTransform]);
 
+  // Gestures must start from the newest transform, including a frame-coalesced one not yet rendered.
+  const liveTransform = () => pendingTransformRef.current ?? transformRef.current;
+
   // Reset pan/zoom and gesture state synchronously before next question paints
   useLayoutEffect(() => {
     cancelScheduledTransform();
@@ -301,7 +304,7 @@ export function MapView({
       gestureRef.current = {
         startDist: 0,
         startCenter: { x: p0.x, y: p0.y },
-        startTransform: transform,
+        startTransform: liveTransform(),
         maxTravel: 0,
         hadMultiTouch: false,
         captured: false,
@@ -312,7 +315,7 @@ export function MapView({
       gestureRef.current = {
         startDist: Math.hypot(p1.x - p0.x, p1.y - p0.y),
         startCenter: { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2 },
-        startTransform: transform,
+        startTransform: liveTransform(),
         maxTravel: 999,
         hadMultiTouch: true,
         captured: true,
@@ -392,6 +395,7 @@ export function MapView({
     if (pendingTransformRef.current) {
       const finalTransform = pendingTransformRef.current;
       cancelScheduledTransform();
+      transformRef.current = finalTransform;
       setTransform(finalTransform);
     }
     const g = gestureRef.current;
@@ -411,7 +415,7 @@ export function MapView({
       gestureRef.current = {
         startDist: 0,
         startCenter: { x: p0.x, y: p0.y },
-        startTransform: transform,
+        startTransform: liveTransform(),
         maxTravel: 999,
         hadMultiTouch: true,
         captured: true,

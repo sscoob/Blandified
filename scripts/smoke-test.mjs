@@ -639,6 +639,27 @@ try {
     throw new Error('Panning the map accidentally registered a country guess!');
   }
 
+  // L-030: pinch, lift one finger, keep dragging -> zoom must not snap back to the pre-pinch scale.
+  const pinchScale = await cdp.eval(`(async () => {
+    const svg = document.querySelector('main svg[aria-label$=" vector map"]');
+    const r = svg.getBoundingClientRect();
+    const cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+    const fire = (type, id, x, y) => svg.dispatchEvent(new PointerEvent(type, { pointerId: id, clientX: x, clientY: y, bubbles: true, isPrimary: id === 1, pointerType: 'touch' }));
+    const scale = () => Number((svg.querySelector('g[transform*="scale("]').getAttribute('transform').match(/scale\\(([\\d.]+)\\)/) || [])[1]);
+    const before = scale();
+    fire('pointerdown', 1, cx - 20, cy); fire('pointerdown', 2, cx + 20, cy);
+    fire('pointermove', 2, cx + 60, cy);
+    fire('pointerup', 2, cx + 60, cy);
+    fire('pointermove', 1, cx - 10, cy + 4);
+    fire('pointerup', 1, cx - 10, cy + 4);
+    await new Promise((done) => setTimeout(done, 120));
+    return { before, after: scale() };
+  })()`);
+  if (!(pinchScale.after > pinchScale.before * 1.5)) {
+    throw new Error(`Map zoom snapped back after lifting one pinch finger (${pinchScale.before} -> ${pinchScale.after})`);
+  }
+  console.log(`SMOKE PASS: Pinch then one-finger drag keeps zoom (${pinchScale.before} -> ${pinchScale.after})`);
+
   // Now cleanly tap a European microstate pin -> must register!
   await cdp.eval(`document.querySelector('[aria-label="Reset zoom"]').click()`);
   await sleep(240);

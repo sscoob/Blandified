@@ -1,0 +1,195 @@
+import { useEffect, useRef, useState } from 'react';
+import { ArrowLeft, Check, ChevronRight, RotateCcw, X } from 'lucide-react';
+import { GAME_BY_ID } from '../games/registry';
+import { DetailSheet, FactList, IconButton } from '../games/ui';
+import { generateDaily, type DailyQuestion } from '../lib/daily';
+import { currentStreak, localDateKey } from '../lib/dailyProgress';
+import { playSound, haptic } from '../lib/sound';
+import { useQuizTiming } from '../lib/useQuizTiming';
+import type { DailyProgress } from '../types';
+import { Flag } from './Flag';
+import { ReferencePager } from './ReferenceSearch';
+import { RoundPause } from './RoundPause';
+import { ShareResultButton } from './ShareResultButton';
+
+interface Props {
+  daily?: DailyProgress;
+  soundEnabled: boolean;
+  onBack: () => void;
+  onAnswer: (question: DailyQuestion, correct: boolean) => void;
+  onComplete: (date: string, score: number) => void;
+}
+
+function MissedDetail({ item }: { item: DailyQuestion }) {
+  if (item.gameId !== 'atlas') return GAME_BY_ID.get(item.gameId)?.renderDetail(item.target);
+  const country = item.target;
+  return (
+    <div className="flex flex-col items-center gap-3">
+      <Flag code={country.code} name={country.name} priority className="w-36" />
+      <h3 className="text-xl font-semibold">{country.name}</h3>
+      <FactList facts={[['Capital', country.capital], ['Continent', country.continent]]} />
+    </div>
+  );
+}
+
+export function DailyChallengeView(props: Props) {
+  const [session, setSession] = useState(0);
+  return <DailyRound key={session} {...props} onReplay={() => setSession(n => n + 1)} />;
+}
+
+function DailyRound({ daily, soundEnabled, onAnswer, onComplete, onBack, onReplay }: Props & { onReplay: () => void }) {
+  // Freeze the starting date even if a paused round spans midnight.
+  const [date] = useState(() => localDateKey());
+  const [practice] = useState(() => daily?.lastCompletedDate === date);
+  const [questions] = useState(() => generateDaily(date));
+  const [index, setIndex] = useState(0);
+  const [picked, setPicked] = useState<string | null>(null);
+  const [missed, setMissed] = useState<DailyQuestion[]>([]);
+  const [detail, setDetail] = useState<DailyQuestion | null>(null);
+  const locked = useRef(false);
+  const q = questions[index];
+  const total = questions.length;
+  const answered = index + Number(picked !== null);
+  const score = answered - missed.length;
+  const { feedback, pause, resume, onBreak } = useQuizTiming(false, Boolean(q), 0, false, () => {});
+
+  function answer(id: string) {
+    if (!q || locked.current || onBreak || document.hidden) return;
+    locked.current = true;
+    const correct = id === q.answerId;
+    setPicked(id);
+    if (!correct) setMissed(prev => [...prev, q]);
+    onAnswer(q, correct);
+    playSound(correct ? 'correct' : 'wrong', soundEnabled);
+    haptic(correct ? 'success' : 'error');
+    // Persist on the final tap, even if the app closes during feedback.
+    if (index + 1 === total && !practice) onComplete(date, score + Number(correct));
+    feedback.start(correct ? 550 : 1400, () => {
+      if (index + 1 === total) playSound('complete', soundEnabled);
+      setIndex(index + 1);
+      setPicked(null);
+      locked.current = false;
+    });
+  }
+
+  useEffect(() => {
+    if (!q || onBreak) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
+      const choice = q.choices[Number(event.key) - 1];
+      if (choice) answer(choice.id);
+      if (picked && (event.key === 'Enter' || event.key === ' ')) {
+        if (event.target instanceof Element && event.target.closest('header button')) return;
+        event.preventDefault();
+        feedback.finish();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  });
+
+  if (!q) {
+    const accuracy = Math.round(score * 100 / total);
+    return (
+      <main data-quiz-summary className="app-viewport safe-bottom mx-auto flex max-w-xl flex-col gap-4 px-4">
+        <header className="sticky-header -mx-4 flex items-center gap-3 px-4 pb-2">
+          <IconButton label="Back to Blandified" onClick={onBack}><ArrowLeft className="size-5" /></IconButton>
+          <h1 className="font-semibold">Daily Challenge</h1>
+        </header>
+        <div className="py-3 text-center">
+          <h2 className="text-lg font-semibold">{practice ? 'Practice complete' : 'Daily complete'}</h2>
+          <p className="my-3 text-5xl font-semibold tabular-nums">{score}/{total}</p>
+          <p className="text-sm text-[var(--text-muted)]">{date} · {accuracy}% · {currentStreak(daily, date)}-day streak</p>
+        </div>
+        <section className="min-h-0 flex-1 overflow-y-auto">
+          {missed.length === 0 ? <p className="text-center">Perfect round!</p> : <>
+            <h3 className="mb-2 text-sm font-semibold">Missed ({missed.length})</h3>
+            {missed.map(item => (
+              <button type="button" key={item.gameId + item.answerId} onClick={() => setDetail(item)}
+                className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-[var(--border)] py-2 text-left text-sm">
+                {item.target.name}{item.gameId === 'atlas' && item.mode === 'capitals' && ` · ${item.target.capital}`}
+                <ChevronRight className="size-4 shrink-0 text-[var(--text-muted)]" />
+              </button>
+            ))}
+          </>}
+        </section>
+        <ShareResultButton title={`Daily ${date}`} score={score} total={total} accuracy={accuracy} />
+        <div className="grid grid-cols-2 gap-3">
+          <button type="button" onClick={onReplay} className="surface-card flex min-h-12 items-center justify-center gap-2 rounded-2xl font-medium">
+            <RotateCcw className="size-4" /> Replay
+          </button>
+          <button type="button" onClick={onBack} className="btn-press rounded-2xl bg-[var(--accent)] font-semibold text-white">Home</button>
+        </div>
+        {detail && <DetailSheet title={detail.target.name} onClose={() => setDetail(null)}>
+          <MissedDetail item={detail} />
+          <ReferencePager items={missed} selected={detail} onSelect={setDetail} />
+        </DetailSheet>}
+      </main>
+    );
+  }
+
+  const correct = picked === q.answerId;
+  const label = q.choices.find(c => c.id === q.answerId)?.label;
+  const game = GAME_BY_ID.get(q.gameId);
+  return (
+    <div className="app-viewport safe-bottom mx-auto flex w-full max-w-xl flex-col px-4" data-daily-quiz={q.gameId}>
+      <header className="sticky-header -mx-4 grid grid-cols-[1fr_auto_1fr] items-center px-4 pb-2">
+        <IconButton label="Back to Blandified" onClick={onBack}><ArrowLeft className="size-5" /></IconButton>
+        <RoundPause paused={onBreak} onPause={pause} onResume={resume} onLeave={onBack}
+          details={`Daily Challenge · ${index + 1} of ${total} · ${score} correct`}>
+          <span className="rounded-full bg-[var(--surface)] px-3 py-1.5 text-sm font-medium" data-quiz-counter>
+            {practice ? 'Practice' : 'Daily'} · {index + 1}/{total}
+          </span>
+        </RoundPause>
+        <span className="flex items-center justify-end gap-1 text-sm tabular-nums" aria-label={`${score} correct`}>
+          <Check className="size-4 text-[var(--accent-strong)]" />{score}
+        </span>
+      </header>
+      <div role="progressbar" aria-label="Questions answered" aria-valuenow={answered} aria-valuemax={total}
+        className="h-1 shrink-0 overflow-hidden rounded-full bg-[var(--surface-active)]">
+        <div className="h-full origin-left rounded-full bg-[var(--accent)] motion-safe:transition-transform"
+          style={{ transform: `scaleX(${answered / total})` }} />
+      </div>
+      <main className="flex min-h-0 flex-1 flex-col items-center justify-center gap-[2dvh] text-center">
+        <div aria-live="polite" aria-atomic="true">
+          <span className="sr-only">Question {index + 1} of {total}. </span>
+          <span className="rounded-full bg-[var(--surface)] px-3 py-1.5 text-xs font-medium text-[var(--accent-strong)]">
+            {game?.title ?? 'Atlas'}
+          </span>
+          <h1 className="mt-4 text-lg font-semibold tracking-tight">{q.question}</h1>
+        </div>
+        <div key={index} className="question-enter flex min-h-0 w-full justify-center [&>*]:max-h-full">
+          {q.gameId !== 'atlas' ? game?.renderFace(q.target, q.prompt, 'prompt')
+            : q.mode === 'capitals' ? <span className="text-3xl font-semibold text-balance">{q.target.name}?</span>
+            : <Flag code={q.target.code} name="Mystery country" priority className="w-4/5 max-w-xs" />}
+        </div>
+        <div role="status" className="grid min-h-12 shrink-0 place-items-center text-sm font-semibold">
+          {picked && <button type="button" onClick={() => feedback.finish()}
+            aria-label={`${correct ? 'Correct' : 'Incorrect'}. ${label}. Continue`}
+            className={`flex min-h-11 items-center gap-2 ${correct ? 'text-[var(--success-text)]' : 'text-[var(--error-text)]'}`}>
+            {correct ? <><Check className="size-4" />Correct</> : <>Answer · {label}</>}
+            <ChevronRight className="size-4 shrink-0" />
+          </button>}
+        </div>
+      </main>
+      <div className="grid shrink-0 grid-cols-2 auto-rows-fr gap-2.5 pb-1">
+        {q.choices.map(({ id, label }, i) => {
+          const right = picked && id === q.answerId;
+          const wrong = picked === id && !right;
+          return (
+            <button type="button" key={`${index}-${id}`} disabled={picked !== null} onClick={() => answer(id)}
+              data-choice={id} data-correct={id === q.answerId || undefined} aria-label={`Choice ${i + 1}: ${label}`}
+              className={`btn-press flex min-h-[clamp(60px,9dvh,88px)] items-center justify-center gap-1 rounded-2xl border px-2 py-2 text-[15px] leading-tight font-medium text-balance [overflow-wrap:anywhere] ${
+                right ? 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success-text)]'
+                  : wrong ? 'border-[var(--error)] bg-[var(--error-soft)] text-[var(--error-text)]'
+                  : 'border-[var(--border-card)] bg-[var(--surface)]'
+              }`}>
+              {right ? <Check className="size-4 shrink-0" /> : wrong ? <X className="size-4 shrink-0" /> : null}
+              {label}
+            </button>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

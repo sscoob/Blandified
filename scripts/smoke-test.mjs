@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { smokeFlashcards } from './smoke-flashcards.mjs';
+import { smokeDaily } from './smoke-daily.mjs';
 import { checkQuizComfort } from './smoke-quiz-comfort.mjs';
 import { checkReferenceTools } from './smoke-references.mjs';
 
@@ -214,6 +215,7 @@ try {
 
   const routesToTest = [
     { name: 'Blandified Home', hash: '#/' },
+    { name: 'Daily Challenge', hash: '#/daily', zeroScroll: true },
     { name: 'Atlas Home', hash: '#/atlas' },
     { name: 'Level 1 Pack', hash: '#/pack/level-1' },
     { name: 'Capitals Hub', hash: '#/track/capitals' },
@@ -683,6 +685,7 @@ try {
   // ===== Blandified games =====
   await navigate('#/');
   await captureShot('blandified-home-dark.png');
+  await smokeDaily(cdp, captureShot, sleep);
   const homeOk = await cdp.eval(`(() => {
     const cards = [...document.querySelectorAll('[data-game-card]')].map(c => c.dataset.gameCard);
     return cards.join(',') === 'atlas,elements,monuments,cars';
@@ -980,8 +983,7 @@ try {
   const failedHttp = cdp.events.filter(
     (e) =>
       e.method === 'Network.responseReceived' &&
-      e.params?.response?.status >= 400 &&
-      !String(e.params?.response?.url).includes('favicon.ico'),
+      e.params?.response?.status >= 400,
   );
 
   if (pageErrors.length > 0) {

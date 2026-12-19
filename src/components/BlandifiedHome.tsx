@@ -1,5 +1,7 @@
-import { useMemo, type ReactNode } from 'react';
-import { ChevronRight, Settings } from 'lucide-react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { CalendarCheck, CalendarDays, ChevronRight, RotateCcw, Settings } from 'lucide-react';
+import { currentStreak, localDateKey } from '../lib/dailyProgress';
+import type { DailyProgress } from '../types';
 import { getGamePackStats } from '../games/engine.ts';
 import { GAMES } from '../games/registry.ts';
 import type { GameId, GameProgress } from '../games/types.ts';
@@ -8,6 +10,8 @@ import { Flag } from './Flag';
 import { ResumeBanner } from './ResumeBanner';
 
 interface Props {
+  daily?: DailyProgress;
+  onOpenDaily: () => void;
   atlasMastered: number;
   atlasTotal: number;
   games: Partial<Record<GameId, GameProgress>>;
@@ -67,7 +71,50 @@ function GameCard({
   );
 }
 
+function DailyCard({ daily, onOpenDaily }: Pick<Props, 'daily' | 'onOpenDaily'>) {
+  const [date, setDate] = useState(() => localDateKey());
+  useEffect(() => {
+    let timer: number;
+    const refresh = () => {
+      const now = new Date();
+      setDate(localDateKey(now));
+      const midnight = new Date(now).setHours(24, 0, 0, 0);
+      window.clearTimeout(timer);
+      timer = window.setTimeout(refresh, midnight - now.getTime());
+    };
+    refresh();
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, []);
+  const done = daily?.lastCompletedDate === date;
+  const streak = currentStreak(daily, date);
+  const Calendar = done ? CalendarCheck : CalendarDays;
+  return (
+    <button type="button" data-daily-card onClick={onOpenDaily}
+      className="surface-card flex w-full items-center gap-3 rounded-3xl p-3.5 text-left">
+      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent-strong)]">
+        <Calendar aria-hidden="true" className="size-6" />
+      </span>
+      <span className="flex-1">
+        <span className="text-[17px] font-semibold tracking-tight">Daily Challenge</span>
+        <span className="mt-1 block text-xs text-[var(--text-muted)]">
+          {done ? <>Completed today{daily.today && ` · ${daily.today.score}/${daily.today.total}`} · {streak}-day streak</>
+            : <>10 questions across all 4 games{streak > 0 &&
+              <span className="mt-1 block w-fit rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[var(--accent-strong)]">{streak}-day streak</span>}</>}
+        </span>
+      </span>
+      {done ? <RotateCcw aria-label="Replay" className="size-4 text-[var(--text-muted)]" />
+        : <ChevronRight aria-hidden="true" className="size-4 text-[var(--text-muted)]" />}
+    </button>
+  );
+}
+
 export function BlandifiedHome({
+  daily,
+  onOpenDaily,
   atlasMastered,
   atlasTotal,
   games,
@@ -115,7 +162,7 @@ export function BlandifiedHome({
         </div>
       </header>
       <div className="mx-auto flex w-full max-w-xl flex-col gap-3 px-4 pt-4 safe-bottom pb-10">
-        <p className="px-0.5 pb-1 text-sm text-[var(--text-muted)]">Learning games. Free, no ads, works offline.</p>
+        <DailyCard daily={daily} onOpenDaily={onOpenDaily} />
         {resume && <ResumeBanner resume={resume} onOpen={onOpenResume} onDismiss={onDismissResume} />}
         <GameCard
           id="atlas"
@@ -146,7 +193,7 @@ export function BlandifiedHome({
               onClick={() => onOpenGame(g.id)}
             />
           ))}
-        <p className="pt-3 text-center text-[11px] text-[var(--text-dim)]">More games coming soon.</p>
+        <p className="pt-3 text-center text-xs text-[var(--text-muted)]">Learning games. Free, no ads, works offline.</p>
       </div>
     </div>
   );

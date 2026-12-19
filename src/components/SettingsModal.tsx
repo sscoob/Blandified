@@ -19,6 +19,7 @@ import {
   syncPushGist,
 } from '../lib/storage';
 import { useFocusTrap } from '../lib/useFocusTrap';
+import { localDateKey } from '../lib/dailyProgress';
 import type { AppSettings, PersistedData } from '../types';
 import { version } from '../../package.json';
 
@@ -103,7 +104,7 @@ export function SettingsModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `blandified-backup-${new Date().toISOString().slice(0, 10)}.json`;
+    a.download = `blandified-backup-${localDateKey()}.json`;
     a.rel = 'noopener';
     document.body.appendChild(a);
     a.click();
@@ -426,6 +427,7 @@ export function SettingsModal({
                 <p className="mt-1 text-xs text-[var(--text-muted)]">
                   This replaces progress on this device. The backup contains records for {Object.keys(restore.data.countries).length} Atlas countries
                   {' and '}{Object.values(restore.data.games).reduce((count, game) => count + Object.keys(game.items).length, 0)} items from other games.
+                  {' '}Daily challenges completed: {restore.data.daily?.completedDates.length ?? 0}.
                 </p>
                 <div className="mt-3 flex gap-2">
                   <button ref={cancelRestoreRef} type="button" className="min-h-11 flex-1 rounded-xl bg-[var(--surface-active)] text-sm" onClick={() => setRestore(null)}>Cancel</button>
@@ -459,7 +461,7 @@ export function SettingsModal({
                 type="button"
                 disabled={backupBusy}
                 onClick={() => setConfirmResetAll(true)}
-                className="btn-press flex w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--error)]"
+                className="btn-press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--error)]"
                 style={{ border: '1px solid rgba(239, 68, 68, 0.25)' }}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -473,14 +475,16 @@ export function SettingsModal({
                   border: '1px solid rgba(239, 68, 68, 0.3)',
                 }}
               >
-                <p className="text-xs font-medium text-[var(--error)]">
-                  Clear all mastery stats, weak spots, and stars?
+                <p id="reset-warning" className="text-xs font-medium text-[var(--error)]">
+                  Clear all mastery stats, weak spots, stars and Daily Challenge history?
                 </p>
                 <div className="mt-2.5 flex gap-2">
                   <button
                     type="button"
+                    autoFocus
+                    aria-describedby="reset-warning"
                     onClick={() => setConfirmResetAll(false)}
-                    className="btn-press flex-1 rounded-xl bg-[var(--surface)] py-2 text-xs font-medium text-[var(--text)]"
+                    className="btn-press min-h-11 flex-1 rounded-xl bg-[var(--surface)] py-2 text-xs font-medium text-[var(--text)]"
                     style={{ border: '1px solid var(--border-card)' }}
                   >
                     Cancel
@@ -492,7 +496,8 @@ export function SettingsModal({
                       setConfirmResetAll(false);
                       setStatusMsg({ kind: 'ok', text: 'All progress reset.' });
                     }}
-                    className="btn-press flex-1 rounded-xl bg-[var(--error)] py-2 text-xs font-semibold text-white"
+                    aria-describedby="reset-warning"
+                    className="btn-press min-h-11 flex-1 rounded-xl bg-[var(--error)] py-2 text-xs font-semibold text-white"
                   >
                     Confirm Reset
                   </button>

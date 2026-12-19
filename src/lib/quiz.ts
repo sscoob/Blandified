@@ -2,10 +2,10 @@ import { SOVEREIGN_COUNTRIES } from '../data/countries.ts';
 import type { Country, CountryProgress } from '../types';
 import { isCountryMastered } from './packs.ts';
 
-export function shuffle<T>(items: readonly T[]): T[] {
+export function shuffle<T>(items: readonly T[], random = Math.random): T[] {
   const arr = [...items];
   for (let i = arr.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
+    const j = Math.floor(random() * (i + 1));
     const tmp = arr[i];
     arr[i] = arr[j] as T;
     arr[j] = tmp as T;
@@ -51,6 +51,7 @@ export function buildChoices(
   packPool: readonly Country[],
   allPool: readonly Country[],
   uniqueField: 'name' | 'capital' = 'name',
+  random = Math.random,
 ): Country[] {
   const chosen: Country[] = [target];
   const seenCodes = new Set<string>([target.code]);
@@ -58,7 +59,7 @@ export function buildChoices(
   const seenCapitals = new Set([normalizeSearch(target.capital)]);
 
   const tryAddFrom = (candidates: readonly Country[]) => {
-    for (const cand of shuffle(candidates)) {
+    for (const cand of shuffle(candidates, random)) {
       if (chosen.length >= count) break;
       if (seenCodes.has(cand.code)) continue;
       const val = normalizeSearch(cand[uniqueField]);
@@ -83,7 +84,7 @@ export function buildChoices(
   if (chosen.length < count) tryAddFrom(allPool);
   if (chosen.length < count) tryAddFrom(SOVEREIGN_COUNTRIES);
 
-  return shuffle(chosen);
+  return shuffle(chosen, random);
 }
 
 export type AnswerTrack = 'flags' | 'capitals' | 'map';

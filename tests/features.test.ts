@@ -1,8 +1,15 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { generateDaily } from '../src/lib/daily';
+import { completeDaily, currentStreak, localDateKey } from '../src/lib/dailyProgress';
+import { GAMES } from '../src/games/registry';
+import { SOVEREIGN_COUNTRIES } from '../src/data/countries';
 import { getProjectedRegionData } from '../src/lib/mapData';
 import { clearResume, isResumePath, readResume, saveResume } from '../src/lib/resume';
 import { formatResultText } from '../src/lib/share';
-import { buildExportPayload, createEmptyData, loadPersistedData, parseImportPayload, sanitizePersistedData, savePersistedData } from '../src/lib/storage';
+import {
+  buildExportPayload, createEmptyData, loadPersistedData, parseImportPayload,
+  sanitizePersistedData, savePersistedData, syncPullGist, syncPushGist,
+} from '../src/lib/storage';
 
 function fakeStorage() {
   const map = new Map<string, string>();
@@ -24,6 +31,79 @@ function installWindow(storage: Storage) {
 
 afterEach(() => {
   vi.unstubAllGlobals();
+});
+
+describe('Daily Challenge', () => {
+  it('uses local midnight and freezes the full mixed round for each date', () => {
+    expect(localDateKey(new Date(2026, 0, 2, 0, 1))).toBe('2026-01-02');
+    expect(localDateKey(new Date(2026, 0, 1, 23, 59))).toBe('2026-01-01');
+    const questions = generateDaily('2026-12-19');
+    expect(generateDaily('2026-12-19')).toEqual(questions);
+    expect(generateDaily('2026-12-20').map(q => q.answerId)).not.toEqual(questions.map(q => q.answerId));
+    expect(questions).toHaveLength(10);
+    expect(new Set(questions.map(q => q.gameId + ':' + q.answerId)).size).toBe(10);
+    expect(questions.filter(q => q.gameId === 'atlas').map(q => q.mode).sort())
+      .toEqual(['capitals', 'capitals', 'four-countries', 'four-countries']);
+    for (const game of GAMES) expect(questions.filter(q => q.gameId === game.id)).toHaveLength(2);
+    for (const q of questions) {
+      const active = q.gameId === 'atlas' ? SOVEREIGN_COUNTRIES.map(c => c.code)
+        : GAMES.find(g => g.id === q.gameId)?.items.map(item => item.id);
+      expect(q.choices).toHaveLength(4);
+      expect(new Set(q.choices.map(c => c.label)).size).toBe(4);
+      expect(new Set(q.choices.map(c => c.id)).size).toBe(4);
+      expect(q.choices.filter(c => c.id === q.answerId)).toHaveLength(1);
+      for (const choice of q.choices) expect(active).toContain(choice.id);
+    }
+  });
+
+  it('counts a date once, keeps the first score and resets after a missed day', () => {
+    const first = completeDaily(undefined, '2026-12-31', 0);
+    const second = completeDaily(first, '2027-01-01', 7);
+    expect(second.streak).toBe(2);
+    expect(completeDaily(second, '2027-01-01', 10)).toBe(second);
+    expect(second.today?.score).toBe(7);
+    expect(currentStreak(second, '2027-01-02')).toBe(2);
+    expect(currentStreak(second, '2027-01-03')).toBe(0);
+    expect(completeDaily(second, '2027-01-03', 5)).toMatchObject({ streak: 1, bestStreak: 2 });
+  });
+
+  it('repairs malformed dates, counters and scores without losing valid history', () => {
+    const daily = {
+      completedDates: ['2024-03-01', '2024-02-29', '2024-02-29', '2024-02-30', '2024-3-2', null, 7],
+      streak: -1, bestStreak: 900, today: { date: '2024-03-01', score: 20 },
+    };
+    const result = sanitizePersistedData({ daily }).daily;
+    expect(result).toMatchObject({
+      completedDates: ['2024-02-29', '2024-03-01'], lastCompletedDate: '2024-03-01', streak: 2, bestStreak: 2,
+    });
+    expect(result?.today).toBeUndefined();
+    expect(sanitizePersistedData({ daily: { completedDates: 'broken' } }).daily).toBeUndefined();
+  });
+
+  it('round-trips daily progress through JSON export and import', () => {
+    const data = createEmptyData();
+    expect(data.daily).toBeUndefined();
+    data.daily = completeDaily(undefined, '2026-12-19', 8);
+    expect(data.daily.today).toMatchObject({ score: 8, total: 10, accuracy: 80 });
+    expect(parseImportPayload(buildExportPayload(data), data.settings).daily).toEqual(data.daily);
+  });
+
+  it('preserves daily results on Gist push and pull without sending the token in the backup', async () => {
+    const data = createEmptyData();
+    data.daily = completeDaily(undefined, '2026-12-19', 6);
+    data.settings.gistToken = 'local-secret';
+    let files: unknown;
+    vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
+      if (typeof init.body === 'string') {
+        expect(init.body).not.toContain(data.settings.gistToken);
+        files = JSON.parse(init.body).files;
+      }
+      return Response.json({ id: 'mock', files });
+    });
+    const { gistId } = await syncPushGist(data, data.settings.gistToken, '');
+    const restored = await syncPullGist(data.settings.gistToken, gistId, data.settings);
+    expect(restored.daily).toEqual(data.daily);
+  });
 });
 
 describe('Backup safety', () => {

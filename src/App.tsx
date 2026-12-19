@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AtlasView } from './components/AtlasView';
 import { BlandifiedHome } from './components/BlandifiedHome';
+import { DailyChallengeView } from './components/DailyChallengeView';
+import { completeDaily } from './lib/dailyProgress';
 import { applyItemResult, emptyGameProgress, gameModeKey, getPackItems, mergeModeBest } from './games/engine';
 import { GameFlashcardsView } from './games/GameFlashcardsView';
 import { GameHubView } from './games/GameHubView';
@@ -40,6 +42,7 @@ import type {
 
 type Route =
   | { view: 'home' }
+  | { view: 'daily' }
   | { view: 'atlas' }
   | { view: 'game'; gameId: GameId; packId: string | null }
   | { view: 'game-play'; gameId: GameId; packId: string; modeId: string }
@@ -55,6 +58,7 @@ const VALID_MODES = new Set<string>([
 function parseHash(hash: string): Route {
   const clean = hash.replace(/^#\/?/, '').trim().replace(/\/+$/, '');
   if (!clean) return { view: 'home' };
+  if (clean === 'daily') return { view: 'daily' };
   const parts = clean.split('/');
   if (parts[0] === 'atlas' && parts.length === 1) return { view: 'atlas' };
   if (parts[0] === 'g' && parts[1]) {
@@ -418,8 +422,8 @@ export function App() {
   }, []);
 
   const routeKey =
-    route.view === 'home'
-      ? 'home'
+    route.view === 'home' || route.view === 'daily'
+      ? route.view
       : route.view === 'atlas'
         ? 'atlas'
         : route.view === 'game'
@@ -439,7 +443,8 @@ export function App() {
 
   // Keep the browser/PWA title in sync with the current screen.
   let pageTitle = 'Blandified';
-  if (route.view === 'atlas') pageTitle = 'Atlas · Blandified';
+  if (route.view === 'daily') pageTitle = 'Daily Challenge · Blandified';
+  else if (route.view === 'atlas') pageTitle = 'Atlas · Blandified';
   else if (route.view === 'game' && game) pageTitle = `${game.title} · Blandified`;
   else if (route.view === 'game-play' && game) {
     const mode = game.modes.find((m) => m.id === route.modeId);
@@ -478,6 +483,8 @@ export function App() {
   if (route.view === 'home') {
     screen = (
       <BlandifiedHome
+        daily={data.daily}
+        onOpenDaily={() => navigateHash('daily')}
         atlasMastered={atlasMastered}
         atlasTotal={activeCountries.length}
         games={data.games}
@@ -487,6 +494,20 @@ export function App() {
         onOpenAtlas={() => navigateHash('atlas')}
         onOpenGame={(id) => navigateHash(`g/${id}`)}
         onOpenSettings={() => setSettingsOpen(true)}
+      />
+    );
+  } else if (route.view === 'daily') {
+    screen = (
+      <DailyChallengeView
+        daily={data.daily}
+        soundEnabled={data.settings.soundEnabled}
+        onBack={goBlandified}
+        onAnswer={(q, correct) => q.gameId === 'atlas'
+          ? handleRecordAnswer(q.answerId, correct, q.mode)
+          : recordGameAnswer(q.gameId, q.answerId, correct)}
+        onComplete={(date, score) => setData(prev => ({
+          ...prev, daily: completeDaily(prev.daily, date, score),
+        }))}
       />
     );
   } else if (route.view === 'game' || route.view === 'game-play') {

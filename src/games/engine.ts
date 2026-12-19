@@ -54,13 +54,14 @@ export function buildItemChoices(
   allPool: readonly GameItem[],
   answerText: (item: GameItem) => string,
   group: (item: GameItem) => string,
+  random = Math.random,
 ): GameItem[] {
   const chosen: GameItem[] = [target];
   const ids = new Set([target.id]);
   const texts = new Set([normalizeSearch(answerText(target))]);
   const targetGroup = group(target);
   const add = (cands: readonly GameItem[]) => {
-    for (const c of shuffle(cands)) {
+    for (const c of shuffle(cands, random)) {
       if (chosen.length >= count) return;
       if (ids.has(c.id)) continue;
       const t = normalizeSearch(answerText(c));
@@ -74,7 +75,7 @@ export function buildItemChoices(
   if (chosen.length < count) add(packPool);
   if (chosen.length < count) add(allPool.filter((c) => group(c) === targetGroup));
   if (chosen.length < count) add(allPool);
-  return shuffle(chosen);
+  return shuffle(chosen, random);
 }
 
 export function getWeakItems(game: GameDef, progress: Record<string, ItemProgress>): GameItem[] {

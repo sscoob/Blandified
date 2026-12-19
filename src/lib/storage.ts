@@ -1,4 +1,5 @@
 import type { GameProgress } from '../games/types.ts';
+import { dailyProgress, isCalendarDate, DAILY_TOTAL } from './dailyProgress.ts';
 import type { AppSettings, CountryProgress, ModeBest, PersistedData } from '../types';
 
 const DB_NAME = 'atlas-geo-pwa';
@@ -48,6 +49,15 @@ function asNonNegInt(v: unknown, fallback = 0): number {
 export function sanitizePersistedData(raw: unknown): PersistedData {
   const clean = createEmptyData();
   if (!isRecord(raw)) return clean;
+
+  if (isRecord(raw.daily) && Array.isArray(raw.daily.completedDates)) {
+    const dates = [...new Set(raw.daily.completedDates.filter(isCalendarDate))].sort();
+    const last = dates.at(-1);
+    const result = raw.daily.today;
+    const score = isRecord(result) && result.date === last ? result.score : undefined;
+    const valid = typeof score === 'number' && Number.isInteger(score) && score >= 0 && score <= DAILY_TOTAL;
+    if (last) clean.daily = dailyProgress(dates, last, valid ? score : undefined);
+  }
 
   if (isRecord(raw.countries)) {
     for (const [code, entry] of Object.entries(raw.countries)) {
@@ -276,6 +286,7 @@ export function buildExportPayload(data: PersistedData): string {
     countries: data.countries,
     modes: data.modes,
     games: data.games,
+    daily: data.daily,
     settings: {
       ...data.settings,
       gistToken: '',

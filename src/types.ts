@@ -86,7 +86,16 @@ export interface AppSettings {
 
 import type { GameProgress } from './games/types.ts';
 
+export interface DailyProgress {
+  lastCompletedDate: string;
+  streak: number;
+  bestStreak: number;
+  completedDates: string[];
+  today?: { date: string; score: number; total: number; accuracy: number };
+}
+
 export interface PersistedData {
+  daily?: DailyProgress;
   version: number;
   countries: Record<string, CountryProgress>;
   modes: Record<string, ModeBest>; // key: `${packId}:${modeId}`

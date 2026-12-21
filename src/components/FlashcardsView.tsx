@@ -14,7 +14,8 @@ import { buildPrioritizedQueue } from '../lib/quiz';
 import { haptic, playSound } from '../lib/sound';
 import type { Country, CountryProgress } from '../types';
 import { Flag } from './Flag';
-import { FlashcardProgress } from './FlashcardProgress';
+import type { RatingSnapshot } from '../lib/flashcardUndo';
+import { FlashcardProgress, UndoRating } from './FlashcardProgress';
 import { MapView } from './MapView';
 
 interface FlashcardsViewProps {
@@ -26,6 +27,7 @@ interface FlashcardsViewProps {
   paused?: boolean;
   onBack: () => void;
   onOpenSettings: () => void;
+  onUndo: (id: string, previous: CountryProgress | undefined) => void;
   onRateCard: (code: string, known: boolean) => void;
 }
 
@@ -51,6 +53,7 @@ export function FlashcardsView({
   paused = false,
   onBack,
   onOpenSettings,
+  onUndo,
   onRateCard,
 }: FlashcardsViewProps) {
   const [frontMode, setFrontMode] = useState<'flag' | 'map'>('flag');
@@ -70,6 +73,7 @@ export function FlashcardsView({
   const frameRef = useRef<number | null>(null);
   const ratingTimerRef = useRef<number | null>(null);
 
+  const [last, setLast] = useState<RatingSnapshot<Country, CountryProgress> | null>(null);
   const card = deck[index];
   const done = deck.length > 0 && index >= deck.length;
 
@@ -143,6 +147,7 @@ export function FlashcardsView({
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220;
     setReleaseTransition(duration);
     paintCard((known ? 1 : -1) * (window.innerWidth + 80), 0);
+    setLast(index + 1 < deck.length ? { index, review: reviewCards, id: card.code, previous: progressMap[card.code] } : null);
     ratingTimerRef.current = window.setTimeout(() => {
       setFlipped(false);
       setIndex((i) => i + 1);
@@ -161,6 +166,7 @@ export function FlashcardsView({
 
   const restart = (cards: readonly Country[]) => {
     resetMotion();
+    setLast(null);
     setDeck(buildPrioritizedQueue(cards, progressMap));
     setIndex(0);
     setFlipped(false);
@@ -291,7 +297,7 @@ export function FlashcardsView({
               type="button"
               onClick={onBack}
               aria-label="Back"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)]"
               style={{ border: '1px solid var(--border-card)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -329,7 +335,7 @@ export function FlashcardsView({
               type="button"
               onClick={onBack}
               aria-label="Back"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)]"
               style={{ border: '1px solid var(--border-card)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -398,7 +404,7 @@ export function FlashcardsView({
             type="button"
             onClick={onBack}
             aria-label="Back"
-            className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+            className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)]"
             style={{ border: '1px solid var(--border-card)' }}
           >
             <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -412,7 +418,7 @@ export function FlashcardsView({
               type="button"
               onClick={() => changeFrontMode('flag')}
               aria-pressed={frontMode === 'flag'}
-              className={`flex min-h-9 items-center gap-1 rounded-[9px] px-3 py-1 font-medium transition-colors ${
+              className={`flex min-h-11 items-center gap-1 rounded-[9px] px-3 py-1 font-medium transition-colors ${
                 frontMode === 'flag'
                   ? 'bg-[var(--surface-active)] text-[var(--text)]'
                   : 'text-[var(--text-muted)]'
@@ -425,7 +431,7 @@ export function FlashcardsView({
               type="button"
               onClick={() => changeFrontMode('map')}
               aria-pressed={frontMode === 'map'}
-              className={`flex min-h-9 items-center gap-1 rounded-[9px] px-3 py-1 font-medium transition-colors ${
+              className={`flex min-h-11 items-center gap-1 rounded-[9px] px-3 py-1 font-medium transition-colors ${
                 frontMode === 'map'
                   ? 'bg-[var(--surface-active)] text-[var(--text)]'
                   : 'text-[var(--text-muted)]'
@@ -444,7 +450,7 @@ export function FlashcardsView({
               type="button"
               onClick={onOpenSettings}
               aria-label="Open Settings"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
               style={{ border: '1px solid var(--border-card)' }}
             >
               <Settings className="h-4 w-4" strokeWidth={1.75} />
@@ -547,8 +553,16 @@ export function FlashcardsView({
           </div>
         </main>
 
-        {/* Bottom Action Buttons */}
-        <footer className="mt-3 grid shrink-0 grid-cols-2 gap-2.5 pt-1">
+        <UndoRating enabled={Boolean(last) && !paused} onUndo={() => {
+          if (!last || paused) return;
+          resetMotion();
+          onUndo(last.id, last.previous);
+          setIndex(last.index);
+          setReviewCards(last.review);
+          setFlipped(false);
+          setLast(null);
+        }} />
+        <footer className="grid shrink-0 grid-cols-2 gap-2.5 pt-1">
           <button
             type="button"
             onClick={() => rate(false)}

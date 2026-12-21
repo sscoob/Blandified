@@ -1,3 +1,14 @@
+import { Undo2 } from 'lucide-react';
+
+export function UndoRating({ enabled, onUndo }: { enabled: boolean; onUndo: () => void }) {
+  return (
+    <button type="button" aria-label="Undo last rating" disabled={!enabled} onClick={onUndo}
+      className="btn-press flex min-h-11 shrink-0 items-center justify-center gap-1.5 self-center px-4 text-sm font-medium text-[var(--accent-strong)] disabled:text-[var(--text-dim)]">
+      <Undo2 className="size-4" /> Undo
+    </button>
+  );
+}
+
 export function FlashcardProgress({ reviewed, total }: { reviewed: number; total: number }) {
   return (
     <div

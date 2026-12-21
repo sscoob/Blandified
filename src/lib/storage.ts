@@ -13,6 +13,7 @@ let idbWriteChain: Promise<void> | null = null;
 
 export const DEFAULT_SETTINGS: AppSettings = {
   theme: 'dark',
+  quizPace: 'normal',
   headerPosition: 'auto',
   includeTerritories: false,
   soundEnabled: false,
@@ -136,6 +137,7 @@ export function sanitizePersistedData(raw: unknown): PersistedData {
     const s = raw.settings;
     clean.settings = {
       theme: s.theme === 'light' ? 'light' : 'dark',
+      quizPace: s.quizPace === 'fast' ? 'fast' : 'normal',
       headerPosition: s.headerPosition === 'compact' || s.headerPosition === 'lower' ? s.headerPosition : 'auto',
       includeTerritories: s.includeTerritories === true,
       soundEnabled: s.soundEnabled === true,

@@ -5,14 +5,16 @@ import { DetailSheet, FactList, IconButton } from '../games/ui';
 import { generateDaily, type DailyQuestion } from '../lib/daily';
 import { currentStreak, localDateKey } from '../lib/dailyProgress';
 import { playSound, haptic } from '../lib/sound';
-import { useQuizTiming } from '../lib/useQuizTiming';
-import type { DailyProgress } from '../types';
+import { feedbackDelay, useQuizTiming } from '../lib/useQuizTiming';
+import { flagUrl } from '../data/countries';
+import type { AppSettings, DailyProgress } from '../types';
 import { Flag } from './Flag';
 import { ReferencePager } from './ReferenceSearch';
 import { RoundPause } from './RoundPause';
 import { ShareResultButton } from './ShareResultButton';
 
 interface Props {
+  quizPace: AppSettings['quizPace'];
   daily?: DailyProgress;
   soundEnabled: boolean;
   onBack: () => void;
@@ -37,7 +39,7 @@ export function DailyChallengeView(props: Props) {
   return <DailyRound key={session} {...props} onReplay={() => setSession(n => n + 1)} />;
 }
 
-function DailyRound({ daily, soundEnabled, onAnswer, onComplete, onBack, onReplay }: Props & { onReplay: () => void }) {
+function DailyRound({ quizPace, daily, soundEnabled, onAnswer, onComplete, onBack, onReplay }: Props & { onReplay: () => void }) {
   // Freeze the starting date even if a paused round spans midnight.
   const [date] = useState(() => localDateKey());
   const [practice] = useState(() => daily?.lastCompletedDate === date);
@@ -53,6 +55,18 @@ function DailyRound({ daily, soundEnabled, onAnswer, onComplete, onBack, onRepla
   const score = answered - missed.length;
   const { feedback, pause, resume, onBreak } = useQuizTiming(false, Boolean(q), 0, false, () => {});
 
+  useEffect(() => {
+    const next = questions[index + 1];
+    if (!next) return;
+    const url = next.gameId === 'atlas'
+      ? next.mode === 'four-countries' && flagUrl(next.target.code)
+      : GAME_BY_ID.get(next.gameId)?.preloadUrl?.(next.target);
+    if (!url) return;
+    const image = new Image();
+    image.src = url;
+    void image.decode().catch(() => {});
+  }, [questions, index]);
+
   function answer(id: string) {
     if (!q || locked.current || onBreak || document.hidden) return;
     locked.current = true;
@@ -64,7 +78,7 @@ function DailyRound({ daily, soundEnabled, onAnswer, onComplete, onBack, onRepla
     haptic(correct ? 'success' : 'error');
     // Persist on the final tap, even if the app closes during feedback.
     if (index + 1 === total && !practice) onComplete(date, score + Number(correct));
-    feedback.start(correct ? 550 : 1400, () => {
+    feedback.start(feedbackDelay(quizPace, correct, correct ? 550 : 1400), () => {
       if (index + 1 === total) playSound('complete', soundEnabled);
       setIndex(index + 1);
       setPicked(null);
@@ -99,7 +113,10 @@ function DailyRound({ daily, soundEnabled, onAnswer, onComplete, onBack, onRepla
         <div className="py-3 text-center">
           <h2 className="text-lg font-semibold">{practice ? 'Practice complete' : 'Daily complete'}</h2>
           <p className="my-3 text-5xl font-semibold tabular-nums">{score}/{total}</p>
-          <p className="text-sm text-[var(--text-muted)]">{date} · {accuracy}% · {currentStreak(daily, date)}-day streak</p>
+          <p className="text-sm text-[var(--text-muted)]">
+            {date} · {accuracy}%<br />
+            {currentStreak(daily, date)}-day streak · Best streak {daily?.bestStreak ?? 0} {daily?.bestStreak === 1 ? 'day' : 'days'}
+          </p>
         </div>
         <section className="min-h-0 flex-1 overflow-y-auto">
           {missed.length === 0 ? <p className="text-center">Perfect round!</p> : <>

@@ -57,6 +57,9 @@ async function exerciseRound(game, blitz) {
   }
   const practice = () => [...document.querySelectorAll('button')].find(b => /Practice.*missed/i.test(b.textContent));
   await until(practice, 'Missing practice action');
+  if (document.documentElement.scrollHeight > innerHeight || document.querySelector('[data-share-result]').getBoundingClientRect().bottom > innerHeight) {
+    throw new Error('Quiz summary overflow');
+  }
   // Tap the first missed item on the summary to verify detail inspection + paging
   const missedButtons = [...document.querySelectorAll('section button')].filter(b => b.closest('section')?.querySelector('h3')?.textContent?.includes('Missed'));
   if (missedButtons.length < 2) throw new Error('Expected tappable missed item buttons on summary');

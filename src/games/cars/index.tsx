@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { BookOpen, Clock, Globe2, Grid2x2, Grid3x3, Layers, Shapes } from 'lucide-react';
 import { isItemMastered, matchesSearch } from '../engine.ts';
 import type { FaceRole, GameDef, GameItem, ReferenceProps } from '../types.ts';
-import { ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
+import { randomSelection, ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { DetailSheet, FactList } from '../ui.tsx';
 import { CAR_BRANDS, CAR_BY_ID, needsDarkTile, type CarBrand } from './data.ts';
 
@@ -95,7 +95,7 @@ function Reference({ items, progress }: ReferenceProps) {
   );
   return (
     <div className="flex flex-col gap-3">
-      <ReferenceSearch label="Search brands" placeholder="Brand, country, or vehicle type" value={query} onChange={setQuery} />
+      <ReferenceSearch onRandom={randomSelection(shown, setOpen)} label="Search brands" placeholder="Brand, country, or vehicle type" value={query} onChange={setQuery} />
       <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
       <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
         {shown.length} of {items.length} brands

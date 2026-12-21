@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, RotateCcw, Settings, X } from 'lucide-react';
-import { FlashcardProgress } from '../components/FlashcardProgress';
+import type { RatingSnapshot } from '../lib/flashcardUndo';
+import { FlashcardProgress, UndoRating } from '../components/FlashcardProgress';
 import { evaluateSwipeRelease } from '../lib/gestures';
 import { haptic, playSound } from '../lib/sound.ts';
 import { buildItemQueue } from './engine.ts';
@@ -16,6 +17,7 @@ interface Props {
   paused: boolean;
   onBack: () => void;
   onOpenSettings: () => void;
+  onUndo: (id: string, previous: ItemProgress | undefined) => void;
   onRateCard: (itemId: string, known: boolean) => void;
 }
 
@@ -29,12 +31,14 @@ export function GameFlashcardsView({
   paused,
   onBack,
   onOpenSettings,
+  onUndo,
   onRateCard,
 }: Props) {
   const [deck, setDeck] = useState<GameItem[]>(() => buildItemQueue(packItems, progress));
   const [index, setIndex] = useState(0);
   const [flipped, setFlipped] = useState(false);
   const [again, setAgain] = useState<GameItem[]>([]);
+  const [last, setLast] = useState<RatingSnapshot<GameItem, ItemProgress> | null>(null);
   const card = deck[index];
   const done = index >= deck.length;
   const rating = useRef(false);
@@ -54,6 +58,7 @@ export function GameFlashcardsView({
     (isKnown: boolean) => {
       if (!card || !flipped || paused || rating.current) return;
       rating.current = true;
+      setLast(index + 1 < deck.length ? { index, review: again, id: card.id, previous: progress[card.id] } : null);
       onRateCard(card.id, isKnown);
       playSound(isKnown ? 'correct' : 'tap', soundEnabled);
       haptic(isKnown ? 'success' : 'light');
@@ -61,7 +66,7 @@ export function GameFlashcardsView({
       setFlipped(false);
       setIndex((i) => i + 1);
     },
-    [card, flipped, paused, onRateCard, soundEnabled],
+    [card, flipped, paused, onRateCard, soundEnabled, index, deck.length, again, progress],
   );
 
   const startSwipe = (event: React.TouchEvent<HTMLDivElement>) => {
@@ -99,6 +104,7 @@ export function GameFlashcardsView({
   }, [paused, done, flipped, rate]);
 
   const restart = (items: readonly GameItem[]) => {
+    setLast(null);
     setDeck(buildItemQueue(items, progress));
     setIndex(0);
     setFlipped(false);
@@ -113,7 +119,7 @@ export function GameFlashcardsView({
             type="button"
             onClick={onBack}
             aria-label="Go Back"
-            className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+            className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)]"
             style={{ border: '1px solid var(--border-card)' }}
           >
             <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -125,7 +131,7 @@ export function GameFlashcardsView({
             type="button"
             onClick={onOpenSettings}
             aria-label="Open Settings"
-            className="btn-press flex h-9 w-9 items-center justify-center justify-self-end rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
+            className="btn-press flex size-11 items-center justify-center justify-self-end rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
             style={{ border: '1px solid var(--border-card)' }}
           >
             <Settings className="h-4 w-4" strokeWidth={1.75} />
@@ -197,7 +203,15 @@ export function GameFlashcardsView({
                 </div>
               )}
             </div>
-            <div className="grid shrink-0 grid-cols-2 gap-2.5 py-3">
+            <UndoRating enabled={Boolean(last) && !paused} onUndo={() => {
+              if (!last || paused || rating.current) return;
+              onUndo(last.id, last.previous);
+              setIndex(last.index);
+              setAgain(last.review);
+              setFlipped(false);
+              setLast(null);
+            }} />
+            <div className="grid shrink-0 grid-cols-2 gap-2.5 pb-3">
               <button
                 type="button"
                 disabled={!flipped}

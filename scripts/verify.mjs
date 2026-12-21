@@ -258,6 +258,12 @@ if (!DATA_ONLY) {
     precacheUrls.length === uniquePrecacheUrls.size && uniquePrecacheUrls.size >= 235,
     `sw.js precache mismatch: ${precacheUrls.length} entries (${uniquePrecacheUrls.size} unique)`,
   );
+  for (const directory of ['assets', 'flags', 'monuments']) {
+    for (const file of fs.readdirSync(path.join(DIST, directory))) {
+      const url = directory + '/' + file;
+      assert(uniquePrecacheUrls.has(url), 'Missing offline asset: ' + url);
+    }
+  }
   ok(`Verified Workbox sw.js precaches ${uniquePrecacheUrls.size} unique local assets with zero duplicates`);
 }
 

@@ -4,7 +4,7 @@ import { DetailSheet } from '../games/ui';
 import { isCountryMastered } from '../lib/packs';
 import { normalizeSearch } from '../lib/quiz';
 import type { Country, CountryProgress } from '../types';
-import { ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from './ReferenceSearch';
+import { randomSelection, ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from './ReferenceSearch';
 import { Flag } from './Flag';
 import { MapView } from './MapView';
 
@@ -104,7 +104,7 @@ export function AtlasView({
       </header>
 
       <div className="mx-auto flex w-full max-w-xl flex-col gap-3.5 px-4 pt-3.5 safe-bottom pb-10">
-        <ReferenceSearch
+        <ReferenceSearch onRandom={randomSelection(filtered, setSelected)}
           label="Search countries"
           placeholder="Country, capital, or continent"
           value={query}

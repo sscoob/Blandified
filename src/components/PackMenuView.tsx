@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   BookOpen,
@@ -115,10 +115,11 @@ export function PackMenuView({
     };
   }, [confirmReset]);
   const meta = PACK_BY_ID.get(packId);
-  const stats =
+  const stats = useMemo(() =>
     focusTrack === 'capitals' || focusTrack === 'geography'
       ? getTrackStats(focusTrack, packCountries, progressMap, modesMap)
-      : getPackStats(packId, packCountries, progressMap, modesMap);
+      : getPackStats(packId, packCountries, progressMap, modesMap),
+    [focusTrack, packId, packCountries, progressMap, modesMap]);
 
   const headerTitle =
     focusTrack === 'capitals'

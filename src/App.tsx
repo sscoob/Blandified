@@ -1,20 +1,11 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { AtlasView } from './components/AtlasView';
+import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BlandifiedHome } from './components/BlandifiedHome';
-import { DailyChallengeView } from './components/DailyChallengeView';
+import { restoreRating } from './lib/flashcardUndo';
 import { completeDaily } from './lib/dailyProgress';
 import { applyItemResult, emptyGameProgress, gameModeKey, getPackItems, mergeModeBest } from './games/engine';
-import { GameFlashcardsView } from './games/GameFlashcardsView';
-import { GameHubView } from './games/GameHubView';
-import { GameQuizView, type SessionStats } from './games/GameQuizView';
-import { GameReferenceView } from './games/GameReferenceView';
+import type { SessionStats } from './games/GameQuizView';
 import { GAME_BY_ID } from './games/registry';
 import type { GameId, GameProgress } from './games/types';
-import { FlashcardsView } from './components/FlashcardsView';
-import { HomeView } from './components/HomeView';
-import { PackMenuView } from './components/PackMenuView';
-import { QuizView } from './components/QuizView';
-import { SettingsModal } from './components/SettingsModal';
 import { getActiveCountries } from './data/countries';
 import { clearResume, readResume, saveResume, type ResumePoint } from './lib/resume';
 import { primeSound, setHapticsEnabled } from './lib/sound';
@@ -39,6 +30,18 @@ import type {
   PersistedData,
   ScoredModeId,
 } from './types';
+
+const AtlasView = lazy(() => import('./components/AtlasView').then(m => ({ default: m.AtlasView })));
+const DailyChallengeView = lazy(() => import('./components/DailyChallengeView').then(m => ({ default: m.DailyChallengeView })));
+const GameFlashcardsView = lazy(() => import('./games/GameFlashcardsView').then(m => ({ default: m.GameFlashcardsView })));
+const GameHubView = lazy(() => import('./games/GameHubView').then(m => ({ default: m.GameHubView })));
+const GameQuizView = lazy(() => import('./games/GameQuizView').then(m => ({ default: m.GameQuizView })));
+const GameReferenceView = lazy(() => import('./games/GameReferenceView').then(m => ({ default: m.GameReferenceView })));
+const FlashcardsView = lazy(() => import('./components/FlashcardsView').then(m => ({ default: m.FlashcardsView })));
+const HomeView = lazy(() => import('./components/HomeView').then(m => ({ default: m.HomeView })));
+const PackMenuView = lazy(() => import('./components/PackMenuView').then(m => ({ default: m.PackMenuView })));
+const QuizView = lazy(() => import('./components/QuizView').then(m => ({ default: m.QuizView })));
+const SettingsModal = lazy(() => import('./components/SettingsModal').then(m => ({ default: m.SettingsModal })));
 
 type Route =
   | { view: 'home' }
@@ -192,7 +195,7 @@ export function App() {
   useEffect(() => {
     const onHash = () => {
       setSettingsOpen(false);
-      setRoute(parseHash(window.location.hash));
+      startTransition(() => setRoute(parseHash(window.location.hash)));
     };
     window.addEventListener('hashchange', onHash);
     return () => window.removeEventListener('hashchange', onHash);
@@ -365,10 +368,15 @@ export function App() {
     [updateGame],
   );
 
-  const atlasMastered = useMemo(() => {
-    let n = 0;
-    for (const c of activeCountries) if (isCountryMastered(data.countries[c.code])) n++;
-    return n;
+  const { atlasMastered, atlasWeak } = useMemo(() => {
+    let atlasMastered = 0;
+    let atlasWeak = 0;
+    for (const c of activeCountries) {
+      const progress = data.countries[c.code];
+      if (isCountryMastered(progress)) atlasMastered++;
+      if (progress?.weakWeight) atlasWeak++;
+    }
+    return { atlasMastered, atlasWeak };
   }, [activeCountries, data.countries]);
 
   // Games other than Atlas keep their own pack selection in memory between visits.
@@ -474,9 +482,9 @@ export function App() {
     }
   }
 
-  if (!hydrated) {
-    return <main className="grid min-h-dvh place-items-center text-sm text-[var(--text-muted)]" aria-busy="true">Loading progress…</main>;
-  }
+  const openSettings = () => startTransition(() => setSettingsOpen(true));
+  const loading = <main className="grid min-h-dvh place-items-center text-sm text-[var(--text-muted)]" aria-busy="true">Loading…</main>;
+  if (!hydrated) return loading;
 
   let screen: React.ReactNode = null;
 
@@ -486,6 +494,8 @@ export function App() {
         daily={data.daily}
         onOpenDaily={() => navigateHash('daily')}
         atlasMastered={atlasMastered}
+        atlasWeak={atlasWeak}
+        onReview={id => navigateHash(id === 'atlas' ? 'pack/weak-spots' : 'g/' + id + '/weak-spots')}
         atlasTotal={activeCountries.length}
         games={data.games}
         resume={playableResume}
@@ -493,12 +503,13 @@ export function App() {
         onDismissResume={dismissResume}
         onOpenAtlas={() => navigateHash('atlas')}
         onOpenGame={(id) => navigateHash(`g/${id}`)}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettings}
       />
     );
   } else if (route.view === 'daily') {
     screen = (
       <DailyChallengeView
+        quizPace={data.settings.quizPace}
         daily={data.daily}
         soundEnabled={data.settings.soundEnabled}
         onBack={goBlandified}
@@ -526,7 +537,7 @@ export function App() {
           }}
           onStartMode={(p, m) => navigateHash(`g/${game.id}/${p}/${m}`)}
           onResetPack={(p, ids) => resetGamePack(game.id, p, ids)}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
         />
       );
     } else {
@@ -540,7 +551,7 @@ export function App() {
         packItems: gamePackItems,
         progress: gameProgress.items,
         onBack: back,
-        onOpenSettings: () => setSettingsOpen(true),
+        onOpenSettings: openSettings,
       };
       if (!mode) screen = null;
       else if (mode.kind === 'reference') screen = <GameReferenceView {...common} mode={mode} />;
@@ -551,12 +562,16 @@ export function App() {
             mode={mode}
             soundEnabled={data.settings.soundEnabled}
             paused={settingsOpen}
+            onUndo={(id, previous) => updateGame(game.id, g => ({
+              ...g, items: restoreRating(g.items, id, previous),
+            }))}
             onRateCard={(id, known) => recordGameAnswer(game.id, id, known)}
           />
         );
       else
         screen = (
           <GameQuizView
+            quizPace={data.settings.quizPace}
             {...common}
             mode={mode}
             soundEnabled={data.settings.soundEnabled}
@@ -579,7 +594,7 @@ export function App() {
         onOpenPack={openPack}
         onOpenCapitalsTrack={() => navigateHash('track/capitals')}
         onOpenGeoTrack={() => navigateHash('track/geography')}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettings}
       />
     );
   } else if (route.view === 'track') {
@@ -593,7 +608,7 @@ export function App() {
         onBack={goHome}
         onStartMode={startMode}
         onResetPack={handleResetPack}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettings}
       />
     );
   } else if (route.view === 'pack') {
@@ -606,7 +621,7 @@ export function App() {
         onBack={goHome}
         onStartMode={startMode}
         onResetPack={handleResetPack}
-        onOpenSettings={() => setSettingsOpen(true)}
+        onOpenSettings={openSettings}
       />
     );
   } else {
@@ -623,7 +638,10 @@ export function App() {
           soundEnabled={data.settings.soundEnabled}
           paused={settingsOpen}
           onBack={backToPack}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
+          onUndo={(id, previous) => setData(prev => ({
+            ...prev, countries: restoreRating(prev.countries, id, previous),
+          }))}
           onRateCard={handleRecordAnswer}
         />
       );
@@ -635,7 +653,7 @@ export function App() {
           allActiveCountries={activeCountries}
           progressMap={data.countries}
           onBack={backToPack}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
         />
       );
     } else {
@@ -649,7 +667,7 @@ export function App() {
           settings={data.settings}
           paused={settingsOpen}
           onBack={backToPack}
-          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSettings={openSettings}
           onSwitchMode={(nextMode) => startMode(route.packId, nextMode)}
           onToggleMapFlag={() =>
             handleUpdateSettings({ showFlagInMapLocate: !data.settings.showFlagInMapLocate })
@@ -662,7 +680,7 @@ export function App() {
   }
 
   return (
-    <>
+    <Suspense fallback={loading}>
       <div key={`${routeKey}:${progressRevision}`} className="view-enter min-h-full" inert={settingsOpen}>
         {screen}
       </div>
@@ -676,6 +694,6 @@ export function App() {
           onResetAll={handleResetAll}
         />
       )}
-    </>
+    </Suspense>
   );
 }

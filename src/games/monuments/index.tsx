@@ -4,7 +4,7 @@ import rawCredits from '../../data/monument-credits.json';
 import rawMonuments from '../../data/monuments.json';
 import { isItemMastered, matchesSearch } from '../engine.ts';
 import type { FaceRole, GameDef, GameItem, ReferenceProps } from '../types.ts';
-import { ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
+import { randomSelection, ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { DetailSheet, FactList } from '../ui.tsx';
 
 export interface Monument {
@@ -145,7 +145,7 @@ function Reference({ items, progress }: ReferenceProps) {
   );
   return (
     <div className="flex flex-col gap-3">
-      <ReferenceSearch label="Search monuments" placeholder="Monument, city, country, or continent" value={query} onChange={setQuery} />
+      <ReferenceSearch onRandom={randomSelection(shown, setOpen)} label="Search monuments" placeholder="Monument, city, country, or continent" value={query} onChange={setQuery} />
       <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
       <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
         {shown.length} of {items.length} monuments

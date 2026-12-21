@@ -1,4 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { restoreRating } from '../src/lib/flashcardUndo';
+import { feedbackDelay } from '../src/lib/useQuizTiming';
 import { generateDaily } from '../src/lib/daily';
 import { completeDaily, currentStreak, localDateKey } from '../src/lib/dailyProgress';
 import { GAMES } from '../src/games/registry';
@@ -33,7 +35,39 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+describe('Study controls', () => {
+  it('defaults invalid and legacy pacing to normal and preserves fast backups', () => {
+    for (const quizPace of [undefined, 'quick', true, 1, null]) {
+      expect(sanitizePersistedData({ settings: { quizPace } }).settings.quizPace).toBe('normal');
+    }
+    const data = createEmptyData();
+    expect(data.settings.quizPace).toBe('normal');
+    data.settings.quizPace = 'fast';
+    expect(parseImportPayload(buildExportPayload(data), createEmptyData().settings).settings.quizPace).toBe('fast');
+    expect(feedbackDelay('normal', false, 1500)).toBe(1500);
+    expect(feedbackDelay('fast', false, 1500)).toBe(650);
+    expect(feedbackDelay('fast', true, 450)).toBe(320);
+  });
+
+  it('restores exact track counters and removes first ratings without mutating saves', () => {
+    const previous = { correct: 4, wrong: 2, streak: 1, lastSeen: 33, weakWeight: 2, mapCorrect: 2 };
+    const current = { ...previous, correct: 5, streak: 2, lastSeen: 77, weakWeight: 1 };
+    const saved = { jp: current, au: current };
+    expect(restoreRating(saved, 'jp', previous)).toEqual({ jp: previous, au: current });
+    expect(restoreRating(saved, 'jp', undefined)).toEqual({ au: current });
+    expect(saved.jp).toBe(current);
+  });
+});
+
 describe('Daily Challenge', () => {
+  it('reconstructs a missing best from legacy history and keeps it after a missed day', () => {
+    const daily = sanitizePersistedData({ daily: {
+      completedDates: ['2026-12-30', '2026-12-31', '2027-01-01'], streak: 3, lastCompletedDate: '2027-01-01',
+    } }).daily;
+    expect(daily).toMatchObject({ bestStreak: 3, streak: 3 });
+    expect(completeDaily(daily, '2027-01-03', 5)).toMatchObject({ bestStreak: 3, streak: 1 });
+  });
+
   it('uses local midnight and freezes the full mixed round for each date', () => {
     expect(localDateKey(new Date(2026, 0, 2, 0, 1))).toBe('2026-01-02');
     expect(localDateKey(new Date(2026, 0, 1, 23, 59))).toBe('2026-01-01');

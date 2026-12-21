@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { setTimeout as delay } from 'node:timers/promises';
 
-export async function smokeFlashcards(cdp, navigate) {
+export async function smokeFlashcards(cdp, navigate, captureShot) {
   await navigate('#/play/oceania/flashcards');
   const readReviews = `Object.values(JSON.parse(localStorage.getItem('atlas-geo-state-v1') || '{}').countries || {})
     .reduce((sum, item) => sum + item.wrong, 0)`;
@@ -19,6 +19,19 @@ export async function smokeFlashcards(cdp, navigate) {
   assert.equal(await cdp.eval(readReviews), before + 1, 'Leaving during the Atlas exit animation must save exactly one rating');
 
   await navigate('#/play/oceania/flashcards');
+  const flag = "document.querySelector('main img').src";
+  const saved = "JSON.parse(localStorage.getItem('atlas-geo-state-v1'))";
+  const undo = 'document.querySelector(\'[aria-label="Undo last rating"]\').click()';
+  const original = await cdp.eval(flag);
+  const countries = await cdp.eval(saved + '.countries');
+  await cdp.eval("document.querySelector('footer button').click()");
+  await delay(500);
+  await captureShot('flashcard-undo.png');
+  await cdp.eval(undo);
+  await delay(150);
+  assert.equal(await cdp.eval(flag), original);
+  assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').ariaValueNow"), '0');
+  assert.deepEqual(await cdp.eval(saved + '.countries'), countries);
   const retryResult = await cdp.eval(`(async () => {
     const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const progress = () => document.querySelector('[role=progressbar]');
@@ -41,6 +54,9 @@ export async function smokeFlashcards(cdp, navigate) {
   assert.equal(retryResult, 'ok');
 
   await navigate('#/g/cars/level-1/flashcards');
+  const items = await cdp.eval(saved + '.games.cars.items');
+  const front = "document.querySelector('[data-flashcard-flipped]').innerHTML";
+  const originalFront = await cdp.eval(front);
   await cdp.eval("document.querySelector('[aria-label=\"Reveal answer\"]').click()");
   const center = await cdp.eval(`(() => {
     const card = document.querySelector('[data-flashcard-flipped=true]');
@@ -62,5 +78,10 @@ export async function smokeFlashcards(cdp, navigate) {
   await delay(120);
   assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"), '1');
   assert.equal(await cdp.eval("document.querySelector('[data-flashcard-flipped]').dataset.flashcardFlipped"), 'false');
+  await cdp.eval(undo);
+  await delay(150);
+  assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').ariaValueNow"), '0');
+  assert.equal(await cdp.eval(front), originalFront);
+  assert.deepEqual(await cdp.eval(saved + '.games.cars.items'), items);
   console.log('SMOKE PASS: Flashcard rating survival, missed-card review, reviewed counts, and cancelled/committed touch swipes');
 }

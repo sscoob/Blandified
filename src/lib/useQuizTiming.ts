@@ -1,4 +1,9 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import type { AppSettings } from '../types';
+
+export function feedbackDelay(pace: AppSettings['quizPace'], correct: boolean, normalMs: number) {
+  return pace === 'fast' ? (correct ? 320 : 650) : normalMs;
+}
 
 export const BLITZ_SECONDS = 60;
 

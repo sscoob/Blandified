@@ -571,33 +571,13 @@ html.light .flag-stage-vignette {
   animation: pulseRing 1.8s cubic-bezier(0.22, 1, 0.36, 1) infinite;
 }
 
-/* Gentle reduced-motion mode: stays smooth and visible, never dead or clipped */
 @media (prefers-reduced-motion: reduce) {
-  .microstate-pulse {
-    animation: none;
-    opacity: 0.55;
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
   }
-  .view-enter,
-  .stagger-item,
-  .question-enter,
-  .animate-pill-in,
-  .animate-sheet-up,
-  .animate-modal-pop,
-  .animate-star-pop,
-  .flashcard-enter {
-    animation: backdropIn 140ms ease-out both;
-    animation-delay: 0ms;
-  }
-  .animate-wrong-shake,
-  .animate-heart-loss,
-  .animate-streak-pop,
-  .animate-badge-pop,
-  .animate-stage-error::after {
-    animation: none;
-  }
-  .flashcard-inner {
-    transition: transform 120ms linear;
-  }
+  .microstate-pulse { opacity: 0.55; }
 }
 
 ::-webkit-scrollbar {

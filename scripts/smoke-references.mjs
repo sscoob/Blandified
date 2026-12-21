@@ -19,7 +19,17 @@ async function exerciseReference(query, result, route) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
     await frame();
   };
+  document.body.dispatchEvent(new KeyboardEvent('keydown', { key: '/', bubbles: true, cancelable: true }));
+  check(document.activeElement === input, 'Slash did not focus search');
   await type(query);
+  const random = document.querySelector('[aria-label="Surprise me"]');
+  check(random?.offsetWidth >= 44 && random.offsetHeight >= 44, 'Missing shuffle target');
+  random.click();
+  await frame();
+  const sheet = document.querySelector('[role="dialog"]');
+  check(sheet && (route.includes('monuments') || sheet.ariaLabel === result), 'Shuffle ignored filtered results');
+  sheet.querySelector('[aria-label="Close"]').click();
+  await frame();
   check([...document.querySelectorAll('button')].some((el) => el.textContent.includes(result)), 'Missing result for ' + query);
   const count = document.querySelector('[role="status"]')?.textContent ?? '';
   check(/^[1-9]\d* of \d+/.test(count.trim()), 'Missing filtered result count');

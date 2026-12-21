@@ -54,7 +54,7 @@ interface QuizViewProps {
   ) => void;
 }
 
-import { BLITZ_SECONDS, useQuizTiming } from '../lib/useQuizTiming';
+import { BLITZ_SECONDS, feedbackDelay, useQuizTiming } from '../lib/useQuizTiming';
 import { RoundPause } from './RoundPause';
 
 const MAX_LIVES = 3;
@@ -315,13 +315,14 @@ function QuizSession({
         setUpcomingChoices(choicesForQuestion(sessionPool, questionIndex + 2, modeId, allActiveCountries));
         setQuestionIndex(questionIndex + 1);
       };
-      feedback.start(isCorrect ? 450 : 1050, advance);
+      feedback.start(feedbackDelay(settings.quizPace, isCorrect, isCorrect ? 450 : 1050), advance);
     },
     [
       currentTarget,
       finished,
       onRecordAnswer,
       settings.soundEnabled,
+      settings.quizPace,
       isMapLocate,
       isBlitz,
       paused,
@@ -338,7 +339,7 @@ function QuizSession({
     ],
   );
 
-  // Desktop keyboard shortcuts (1..6) and Enter/Space to skip wrong-answer feedback
+  // Desktop keyboard shortcuts (1..6) and Enter/Space to skip answer feedback
   useLayoutEffect(() => {
     if (finished || paused) return;
     const onKey = (e: KeyboardEvent) => {
@@ -412,7 +413,7 @@ function QuizSession({
 
     return (
       <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
-        <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 safe-bottom pb-8 tabular-nums">
+        <div className="mx-auto flex h-dvh w-full max-w-md flex-col gap-3 px-4 safe-bottom tabular-nums">
           <header className="sticky-header -mx-4 flex items-center justify-between px-4 pb-2">
             <button
               type="button"
@@ -427,7 +428,7 @@ function QuizSession({
             <div className="w-9" />
           </header>
 
-          <div className="surface-static flex flex-col items-center rounded-2xl px-5 py-6 text-center">
+          <div className="surface-static flex shrink-0 flex-col items-center rounded-2xl px-5 py-4 text-center">
             <div className="relative flex h-16 w-16 items-center justify-center">
               <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
                 <circle
@@ -496,7 +497,7 @@ function QuizSession({
           </div>
 
           {missedCountries.length > 0 && (
-            <section className="flex flex-col gap-2">
+            <section className="flex min-h-0 flex-col gap-2">
               <div className="flex items-center justify-between px-0.5">
                 <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
                   Missed ({missedCountries.length})
@@ -509,7 +510,7 @@ function QuizSession({
                     key={c.code}
                     type="button"
                     onClick={() => setInspectedMissed(c)}
-                    className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-active)] active:bg-[var(--surface-active)]"
+                    className="flex min-h-12 w-full shrink-0 items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-active)] active:bg-[var(--surface-active)]"
                   >
                     <Flag code={c.code} name={c.name} className="w-10 shrink-0 rounded-[4px]" />
                     <div className="min-w-0 flex-1">
@@ -744,9 +745,13 @@ function QuizSession({
               Incorrect -1
             </div>
           )}
-          {mapWrongCode && (
+          {selectedCode !== null && (
             <button type="button" aria-label="Continue to next question" className="absolute inset-0 z-20"
-              onClick={() => feedback.finish()} />
+              onClick={() => feedback.finish()}>
+              <span className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--surface)] px-3 py-1 text-xs font-medium">
+                Next <ChevronRight className="size-3.5" />
+              </span>
+            </button>
           )}
           {/* Mode: Locate on Map (Interactive Full-Stage Map) */}
           {isMapLocate && (
@@ -845,7 +850,7 @@ function QuizSession({
                   stopQuestion();
                   onSwitchMode(modeId === 'capitals' ? 'capitals-reverse' : 'capitals');
                 }}
-                className="btn-press inline-flex min-h-10 items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-1 text-xs font-medium text-[var(--text-muted)]"
+                className="btn-press inline-flex min-h-11 items-center gap-1.5 rounded-full bg-[var(--surface)] px-3.5 py-1 text-xs font-medium text-[var(--text-muted)]"
                 style={{ border: '1px solid var(--border)' }}
               >
                 <ArrowLeftRight className="h-3 w-3" strokeWidth={2} />

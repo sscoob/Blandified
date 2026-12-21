@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarCheck, CalendarDays, ChevronRight, RotateCcw, Settings } from 'lucide-react';
 import { currentStreak, localDateKey } from '../lib/dailyProgress';
 import type { DailyProgress } from '../types';
-import { getGamePackStats } from '../games/engine.ts';
+import { getGamePackStats, getWeakItems } from '../games/engine.ts';
 import { GAMES } from '../games/registry.ts';
 import type { GameId, GameProgress } from '../games/types.ts';
 import type { ResumePoint } from '../lib/resume';
@@ -14,6 +14,8 @@ interface Props {
   onOpenDaily: () => void;
   atlasMastered: number;
   atlasTotal: number;
+  atlasWeak: number;
+  onReview: (id: GameId | 'atlas') => void;
   games: Partial<Record<GameId, GameProgress>>;
   resume: ResumePoint | null;
   onOpenResume: (path: string) => void;
@@ -29,6 +31,7 @@ function GameCard({
   tagline,
   cover,
   mastered,
+  weak,
   total,
   index,
   onClick,
@@ -38,6 +41,7 @@ function GameCard({
   tagline: string;
   cover: ReactNode;
   mastered: number;
+  weak: number;
   total: number;
   index: number;
   onClick: () => void;
@@ -59,6 +63,7 @@ function GameCard({
         </div>
         <p className="line-clamp-2 text-xs leading-snug text-[var(--text-muted)]">{tagline}</p>
         <div className="mt-0.5 flex items-center gap-2">
+          {weak > 0 && <span data-weak-count className="shrink-0 rounded-full bg-amber-500/10 px-2 text-[11px] font-medium text-[var(--text-muted)]">{weak} weak</span>}
           <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--surface-active)]">
             <div className="h-full w-full origin-left rounded-full bg-[var(--accent)]" style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
@@ -104,6 +109,7 @@ function DailyCard({ daily, onOpenDaily }: Pick<Props, 'daily' | 'onOpenDaily'>)
           {done ? <>Completed today{daily.today && ` · ${daily.today.score}/${daily.today.total}`} · {streak}-day streak</>
             : <>10 questions across all 4 games{streak > 0 &&
               <span className="mt-1 block w-fit rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[var(--accent-strong)]">{streak}-day streak</span>}</>}
+          {daily && <span className="mt-1 block">Best streak · {daily.bestStreak} {daily.bestStreak === 1 ? 'day' : 'days'}</span>}
         </span>
       </span>
       {done ? <RotateCcw aria-label="Replay" className="size-4 text-[var(--text-muted)]" />
@@ -117,6 +123,8 @@ export function BlandifiedHome({
   onOpenDaily,
   atlasMastered,
   atlasTotal,
+  atlasWeak,
+  onReview,
   games,
   resume,
   onOpenResume,
@@ -129,12 +137,24 @@ export function BlandifiedHome({
     () =>
       GAMES.map((g) => {
         const p = games[g.id] ?? { items: {}, modes: {} };
-        return { game: g, stats: getGamePackStats(g, 'all', g.items, p) };
+        return { game: g, weak: getWeakItems(g, p.items).length, stats: getGamePackStats(g, 'all', g.items, p) };
       }),
     [games],
   );
-  const totalMastered = atlasMastered + gameStats.reduce((sum, x) => sum + x.stats.mastered, 0);
-  const totalItems = atlasTotal + gameStats.reduce((sum, x) => sum + x.stats.total, 0);
+  const { totalMastered, totalItems, totalWeak, review } = useMemo(() => {
+    let totalMastered = atlasMastered;
+    let totalItems = atlasTotal;
+    let totalWeak = atlasWeak;
+    let review: { id: GameId | 'atlas'; title: string; weak: number } =
+      { id: 'atlas', title: 'Atlas', weak: atlasWeak };
+    for (const { game, stats, weak } of gameStats) {
+      totalMastered += stats.mastered;
+      totalItems += stats.total;
+      totalWeak += weak;
+      if (weak > review.weak) review = { id: game.id, title: game.title, weak };
+    }
+    return { totalMastered, totalItems, totalWeak, review };
+  }, [atlasMastered, atlasTotal, atlasWeak, gameStats]);
 
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]" data-blandified-home>
@@ -154,7 +174,7 @@ export function BlandifiedHome({
             type="button"
             onClick={onOpenSettings}
             aria-label="Open Settings"
-            className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
+            className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
             style={{ border: '1px solid var(--border-card)' }}
           >
             <Settings className="h-[18px] w-[18px]" strokeWidth={1.75} />
@@ -164,7 +184,16 @@ export function BlandifiedHome({
       <div className="mx-auto flex w-full max-w-xl flex-col gap-3 px-4 pt-4 safe-bottom pb-10">
         <DailyCard daily={daily} onOpenDaily={onOpenDaily} />
         {resume && <ResumeBanner resume={resume} onOpen={onOpenResume} onDismiss={onDismissResume} />}
+        {totalWeak > 0 && (
+          <button type="button" onClick={() => onReview(review.id)}
+            className="btn-press flex min-h-11 items-center gap-2 px-1 text-sm font-medium">
+            Weak Spots ({totalWeak})
+            <span className="ml-auto text-[var(--accent-strong)]">Review {review.title}</span>
+            <ChevronRight className="size-4 text-[var(--accent-strong)]" />
+          </button>
+        )}
         <GameCard
+          weak={atlasWeak}
           id="atlas"
           title="Atlas"
           tagline={`World flags, capitals and maps for all ${atlasTotal} countries`}
@@ -180,9 +209,10 @@ export function BlandifiedHome({
           index={0}
           onClick={onOpenAtlas}
         />
-        {gameStats.map(({ game: g, stats: s }, i) => (
+        {gameStats.map(({ game: g, weak, stats: s }, i) => (
             <GameCard
               key={g.id}
+              weak={weak}
               id={g.id}
               title={g.title}
               tagline={g.tagline}

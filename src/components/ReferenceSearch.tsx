@@ -1,15 +1,52 @@
-import { useRef } from 'react';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { ArrowUp, ChevronLeft, ChevronRight, Search, Shuffle, X } from 'lucide-react';
 
 interface SearchProps {
   label: string;
   placeholder: string;
+  onRandom?: () => void;
   value: string;
   onChange: (value: string) => void;
 }
 
-export function ReferenceSearch({ label, placeholder, value, onChange }: SearchProps) {
+export function randomSelection<T>(items: readonly T[], select: (item: T) => void) {
+  if (!items.length) return undefined;
+  return () => {
+    const item = items[Math.floor(Math.random() * items.length)];
+    if (item !== undefined) select(item);
+  };
+}
+
+function ScrollTopButton() {
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    const update = () => setVisible(window.scrollY > 320);
+    update();
+    window.addEventListener('scroll', update, { passive: true });
+    return () => window.removeEventListener('scroll', update);
+  }, []);
+  return (
+    <button type="button" aria-label="Back to top" disabled={!visible} aria-hidden={!visible}
+      onClick={() => window.scrollTo({ top: 0, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth' })}
+      className={`fixed right-4 bottom-[calc(env(safe-area-inset-bottom)+1rem)] z-20 grid size-11 place-items-center rounded-full bg-[var(--accent)] text-white shadow-lg transition-opacity ${visible ? 'opacity-100' : 'pointer-events-none opacity-0'}`}>
+      <ArrowUp className="size-5" />
+    </button>
+  );
+}
+
+export function ReferenceSearch({ label, placeholder, value, onChange, onRandom }: SearchProps) {
   const input = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    const focusSearch = (event: KeyboardEvent) => {
+      if (event.key !== '/' || event.defaultPrevented || event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
+      if (document.querySelector('[role="dialog"], dialog[open]') ||
+          (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]'))) return;
+      event.preventDefault();
+      input.current?.focus();
+    };
+    window.addEventListener('keydown', focusSearch);
+    return () => window.removeEventListener('keydown', focusSearch);
+  }, []);
   return (
     <form
       role="search"
@@ -47,6 +84,11 @@ export function ReferenceSearch({ label, placeholder, value, onChange }: SearchP
           <X className="size-4" aria-hidden="true" />
         </button>
       )}
+      {onRandom && <button type="button" aria-label="Surprise me" onClick={onRandom}
+        className="btn-press grid size-11 shrink-0 place-items-center rounded-xl text-[var(--accent-strong)]">
+        <Shuffle className="size-5" />
+      </button>}
+      <ScrollTopButton />
     </form>
   );
 }

@@ -11,7 +11,7 @@ import {
   MapPin,
   Type,
 } from 'lucide-react';
-import { ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
+import { randomSelection, ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { normalizeSearch } from '../../lib/quiz';
 import { isItemMastered } from '../engine.ts';
 import type { GameDef, GameItem, LocatorProps, ReferenceProps } from '../types.ts';
@@ -239,7 +239,7 @@ function Reference({ items, progress }: ReferenceProps) {
   const showList = Boolean(search) || filter !== 'all' || view === 'list';
   return (
     <div className="flex flex-col gap-4">
-      <ReferenceSearch label="Find an element" placeholder="Name, symbol, or atomic number" value={query} onChange={setQuery} />
+      <ReferenceSearch onRandom={randomSelection(matches, setOpen)} label="Find an element" placeholder="Name, symbol, or atomic number" value={query} onChange={setQuery} />
       {!search && filter === 'all' && (
         <div className="surface-static grid grid-cols-2 gap-1 rounded-xl p-1" role="group" aria-label="Element view">
           {(['table', 'list'] as const).map((choice) => (

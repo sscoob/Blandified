@@ -21,10 +21,15 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
   const resetDialogRef = useRef<HTMLDivElement | null>(null);
   const cancelResetRef = useRef<HTMLButtonElement | null>(null);
   useFocusTrap(resetDialogRef, confirmReset, cancelResetRef);
+  const activeTab = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  }, [packId]);
+
   const items = useMemo(() => getPackItems(game, packId, progress.items), [game, packId, progress.items]);
   const weak = useMemo(() => getWeakItems(game, progress.items), [game, progress.items]);
-  const stats = getGamePackStats(game, packId, items, progress);
-  const all = getGamePackStats(game, 'all', game.items, progress);
+  const stats = useMemo(() => getGamePackStats(game, packId, items, progress), [game, packId, items, progress]);
+  const all = useMemo(() => getGamePackStats(game, 'all', game.items, progress), [game, progress]);
   const packs = weak.length
     ? [...game.packs, { id: 'weak-spots', title: `Weak Spots (${weak.length})`, subtitle: '', filter: () => false }]
     : game.packs;
@@ -58,6 +63,7 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
               <button
                 key={p.id}
                 type="button"
+                ref={active ? activeTab : null}
                 role="tab"
                 aria-selected={active}
                 onClick={() => onSelectPack(p.id)}

@@ -80,6 +80,46 @@ export function SettingsModal({
   onResetAll,
 }: SettingsModalProps) {
   const { settings } = data;
+  const [updateStatus, setUpdateStatus] = useState(navigator.onLine ? '' : 'Offline');
+
+  useEffect(() => {
+    const refresh = () => setUpdateStatus(navigator.onLine ? '' : 'Offline');
+    window.addEventListener('online', refresh);
+    window.addEventListener('offline', refresh);
+    return () => {
+      window.removeEventListener('online', refresh);
+      window.removeEventListener('offline', refresh);
+    };
+  }, []);
+
+  async function checkUpdate() {
+    if (!navigator.onLine) return setUpdateStatus('Offline');
+    setUpdateStatus('Checking…');
+    try {
+      const registration = await navigator.serviceWorker?.getRegistration();
+      if (!registration) return setUpdateStatus('Unavailable');
+      const active = registration.active;
+      await registration.update();
+      const worker = registration.installing;
+      if (worker) {
+        const state = await new Promise<ServiceWorkerState>(resolve => {
+          const changed = () => {
+            if (worker.state === 'installing') return;
+            worker.removeEventListener('statechange', changed);
+            resolve(worker.state);
+          };
+          worker.addEventListener('statechange', changed);
+          changed();
+        });
+        if (state === 'redundant') return setUpdateStatus('Check failed');
+      }
+      setUpdateStatus(registration.waiting || worker || registration.active !== active
+        ? 'Update ready' : 'Up to date');
+    } catch {
+      setUpdateStatus(navigator.onLine ? 'Check failed' : 'Offline');
+    }
+  }
+
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const dialogRef = useRef<HTMLDivElement | null>(null);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
@@ -220,9 +260,13 @@ export function SettingsModal({
             type="button"
             onClick={onClose}
             aria-label="Close Settings"
-            className="btn-press flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
+            className="btn-press order-last flex h-11 w-11 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
           >
             <X className="h-4 w-4" />
+          </button>
+          <button type="button" onClick={checkUpdate} disabled={updateStatus === 'Checking…'}
+            aria-label="Check for update" className="btn-press min-h-11 px-1 text-xs font-medium text-[var(--accent-strong)]">
+            <span role="status">{updateStatus || 'Check for update'}</span>
           </button>
         </div>
 
@@ -236,7 +280,7 @@ export function SettingsModal({
                 type="button"
                 onClick={() => onUpdateSettings({ theme: 'dark' })}
                 aria-pressed={settings.theme === 'dark'}
-                className={`btn-press flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium ${
+                className={`btn-press flex items-center justify-center gap-2 min-h-11 rounded-xl py-2.5 text-sm font-medium ${
                   settings.theme === 'dark'
                     ? 'bg-[var(--accent)] text-white'
                     : 'bg-[var(--surface-subtle)] text-[var(--text)]'
@@ -249,7 +293,7 @@ export function SettingsModal({
                 type="button"
                 onClick={() => onUpdateSettings({ theme: 'light' })}
                 aria-pressed={settings.theme === 'light'}
-                className={`btn-press flex items-center justify-center gap-2 rounded-xl py-2.5 text-sm font-medium ${
+                className={`btn-press flex items-center justify-center gap-2 min-h-11 rounded-xl py-2.5 text-sm font-medium ${
                   settings.theme === 'light'
                     ? 'bg-[var(--accent)] text-white'
                     : 'bg-[var(--surface-subtle)] text-[var(--text)]'
@@ -268,6 +312,15 @@ export function SettingsModal({
                 <option value="auto">Automatic</option>
                 <option value="compact">Compact</option>
                 <option value="lower">Lower controls</option>
+              </select>
+            </label>
+            <label className="flex min-h-11 items-center justify-between gap-3 text-sm font-medium">
+              Quiz pace
+              <select aria-label="Quiz pace" value={settings.quizPace}
+                onChange={event => onUpdateSettings({ quizPace: event.target.value === 'fast' ? 'fast' : 'normal' })}
+                className="min-h-11 rounded-xl border border-[var(--border-card)] bg-[var(--surface-subtle)] px-3 text-base">
+                <option value="normal">Normal</option>
+                <option value="fast">Fast</option>
               </select>
             </label>
           </section>
@@ -461,7 +514,7 @@ export function SettingsModal({
                 type="button"
                 disabled={backupBusy}
                 onClick={() => setConfirmResetAll(true)}
-                className="btn-press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--error)]"
+                className="btn-press flex min-h-11 w-full items-center justify-center gap-2 min-h-11 rounded-xl py-2.5 text-xs font-medium text-[var(--error)]"
                 style={{ border: '1px solid rgba(239, 68, 68, 0.25)' }}
               >
                 <Trash2 className="h-3.5 w-3.5" />

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, ChevronRight, Flame, Heart, RotateCcw, Settings, Sparkles, Star, Timer, X } from 'lucide-react';
+import type { AppSettings } from '../types';
 import { ReferencePager } from '../components/ReferenceSearch';
 import { evaluateStarEarned, getStarRequirementHint } from '../lib/packs.ts';
 import { haptic, playSound } from '../lib/sound.ts';
@@ -8,7 +9,7 @@ import { buildItemChoices, buildItemQueue } from './engine.ts';
 import type { ChoiceModeDef, GameDef, GameItem, ItemProgress, LocateModeDef } from './types.ts';
 import { DetailSheet } from './ui.tsx';
 
-import { BLITZ_SECONDS, useQuizTiming } from '../lib/useQuizTiming';
+import { BLITZ_SECONDS, feedbackDelay, useQuizTiming } from '../lib/useQuizTiming';
 import { RoundPause } from '../components/RoundPause';
 
 const MAX_LIVES = 3;
@@ -22,6 +23,7 @@ export interface SessionStats {
 }
 
 interface Props {
+  quizPace: AppSettings['quizPace'];
   game: GameDef;
   mode: ChoiceModeDef | LocateModeDef;
   packTitle: string;
@@ -54,6 +56,7 @@ function QuizSession({
   packItems,
   progress,
   soundEnabled,
+  quizPace,
   paused: settingsOpen,
   onBack,
   onOpenSettings,
@@ -166,9 +169,9 @@ function QuizSession({
         setChoices(makeChoices(game, mode, pool, index + 1));
         setIndex(index + 1);
       };
-      feedback.start(correct ? 500 : isLocate ? 1500 : 1200, run);
+      feedback.start(feedbackDelay(quizPace, correct, correct ? 500 : isLocate ? 1500 : 1200), run);
     },
-    [target, finished, paused, isBlitz, isLocate, onRecordAnswer, soundEnabled, streak, lives, index, pool, game, mode, clearPending, feedback, round],
+    [target, finished, paused, isBlitz, isLocate, onRecordAnswer, soundEnabled, quizPace, streak, lives, index, pool, game, mode, clearPending, feedback, round],
   );
 
   // Keyboard: 1-6 picks a choice; Enter/Space skips the feedback pause.
@@ -226,7 +229,7 @@ function QuizSession({
     const ring = 2 * Math.PI * 28;
     return (
       <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]" data-quiz-summary>
-        <div className="mx-auto flex w-full max-w-md flex-col gap-5 px-4 safe-bottom pb-8 tabular-nums">
+        <div className="mx-auto flex h-dvh w-full max-w-md flex-col gap-3 px-4 safe-bottom tabular-nums">
           <header className="sticky-header -mx-4 flex items-center justify-between px-4 pb-2">
             <button
               type="button"
@@ -240,7 +243,7 @@ function QuizSession({
             <span className="text-xs font-medium text-[var(--text-muted)]">Session Summary</span>
             <div className="w-9" />
           </header>
-          <div className="surface-static flex flex-col items-center rounded-2xl px-5 py-6 text-center">
+          <div className="surface-static flex shrink-0 flex-col items-center rounded-2xl px-5 py-4 text-center">
             <div className="relative flex h-16 w-16 items-center justify-center">
               <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
                 <circle cx="32" cy="32" r="28" fill="none" stroke="var(--surface-active)" strokeWidth="4" />
@@ -286,7 +289,7 @@ function QuizSession({
             </div>
           </div>
           {missed.length > 0 && (
-            <section className="flex flex-col gap-2">
+            <section className="flex min-h-0 flex-col gap-2">
               <div className="flex items-center justify-between px-0.5">
                 <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Missed ({missed.length})</h3>
                 <span className="text-[11px] text-[var(--text-muted)]">Added to Weak Spots</span>
@@ -297,7 +300,7 @@ function QuizSession({
                     key={m.id}
                     type="button"
                     onClick={() => setInspectedMissed(m)}
-                    className="flex min-h-12 w-full items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-active)] active:bg-[var(--surface-active)]"
+                    className="flex min-h-12 w-full shrink-0 items-center gap-3 px-3.5 py-2.5 text-left transition-colors hover:bg-[var(--surface-active)] active:bg-[var(--surface-active)]"
                   >
                     <div className="w-12 shrink-0">{game.renderFace(m, mode.kind === 'choice' && mode.prompt === 'photo' ? 'photo' : thumbFace(game), 'thumb')}</div>
                     <div className="min-w-0 flex-1">
@@ -453,7 +456,7 @@ function QuizSession({
             visual || isLocate ? 'shrink-0 py-4' : 'flex-1'
           } ${wasWrong ? 'animate-stage-error' : ''}`}
         >
-          {wasWrong && (
+          {isAnswered && (
             <button
               type="button"
               aria-label="Continue to next question"
@@ -473,6 +476,7 @@ function QuizSession({
               >
                 {wasWrong ? <X className="h-3.5 w-3.5" strokeWidth={2.6} /> : <Check className="h-3.5 w-3.5" strokeWidth={2.6} />}
                 {wasWrong ? `It's ${answerLabel(game, mode, target)}` : 'Correct'}
+                <ChevronRight className="size-3.5 shrink-0" />
               </div>
             )}
           </div>

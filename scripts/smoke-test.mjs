@@ -360,6 +360,11 @@ try {
   await navigate('#/');
   await cdp.eval(`document.querySelector('[aria-label="Open Settings"]').click()`);
   const chooseHeader = async (value) => {
+    const deadline = Date.now() + 2000;
+    while (!(await cdp.eval('!!document.querySelector("#settings-modal-title")'))) {
+      if (Date.now() >= deadline) throw new Error('Settings did not mount');
+      await sleep(20);
+    }
     await cdp.eval(`(() => {
       const select = document.querySelector('select');
       select.value = ${JSON.stringify(value)};
@@ -527,6 +532,7 @@ try {
   })()`);
   console.log('SMOKE PASS: 15ms double taps score only the first choice');
 
+  await captureShot('quiz-feedback.png');
   // Blitz countdown preserves choice order
   await navigate('#/play/level-1/blitz-countries');
   await cdp.eval(`(async () => {
@@ -787,7 +793,15 @@ try {
         c.find(b => b.dataset.correct === 'true').click();
         await wait(40);
         check(score() === before + 1, '${game}/${mode}: correct tap did not score');
+        if (q === 0) {
+          const advance = document.querySelector('[aria-label="Continue to next question"]');
+          advance.click();
+          advance.click();
+          await wait(60);
+          check(document.querySelector('[data-quiz-counter]').innerText.startsWith('2 /'), 'Feedback did not skip immediately');
+        }
         await wait(620);
+        check(document.querySelector('[data-quiz-counter]').innerText.startsWith((q + 2) + ' /'), 'Feedback advanced twice');
       }
       const l = lives();
       choices().find(b => b.dataset.correct !== 'true').click();
@@ -953,10 +967,35 @@ try {
   await navigate('#/g/cars/level-1/names');
   await captureShot('cars-names-light.png');
 
-  await smokeFlashcards(cdp, navigate);
+  await smokeFlashcards(cdp, navigate, captureShot);
   await checkQuizComfort(cdp, navigate);
   await checkReferenceTools(cdp, navigate);
 
+  await navigate('#/play/all/atlas');
+  await cdp.eval('scrollTo(0, 500)');
+  await sleep(350);
+  await captureShot('reference-scroll.png');
+  await cdp.eval(`document.querySelector('[aria-label="Back to top"]').click()`);
+  await sleep(750);
+  if (await cdp.eval('scrollY !== 0')) throw new Error('Reference failed to scroll to top');
+
+  await navigate('#/');
+  const settings = async () => {
+    await cdp.eval(`document.querySelector('[aria-label="Open Settings"]').click()`);
+    await sleep(350);
+  };
+  await settings();
+  await cdp.eval(`(() => {
+    const pace = document.querySelector('[aria-label="Quiz pace"]');
+    if (pace.value !== 'normal') throw new Error('Wrong default pace');
+    pace.value = 'fast';
+    pace.dispatchEvent(new Event('change', { bubbles: true }));
+    document.querySelector('[aria-label="Check for update"]').click();
+  })()`);
+  await sleep(1200);
+  if (!(await cdp.eval("document.body.innerText.includes('Up to date')"))) throw new Error('Update check failed');
+  await captureShot('settings-fast.png');
+  await cdp.eval(`document.querySelector('[aria-label="Close Settings"]').click()`);
   if (!(await cdp.eval('Boolean(navigator.serviceWorker.controller)'))) {
     throw new Error('Service worker did not take control before offline reload');
   }
@@ -974,6 +1013,39 @@ try {
     throw new Error('The service worker did not restore a playable photo round offline');
   }
   console.log('SMOKE PASS: Offline cold launch via service worker loads a photo round');
+
+  await cdp.send('Emulation.setEmulatedMedia', {
+    features: [{ name: 'prefers-reduced-motion', value: 'reduce' }],
+  });
+  await cdp.eval(`(() => {
+    window.routeFlashes = 0;
+    new MutationObserver(() => {
+      if (document.querySelector('main[aria-busy=true]')) window.routeFlashes++;
+    }).observe(document.getElementById('root'), { childList: true, subtree: true });
+  })()`);
+  for (const [route, selector] of [
+    ['#/daily', '[data-daily-quiz]'],
+    ['#/play/all/four-countries', '[data-choice-code]'],
+    ['#/play/all/flashcards', '.flashcard-inner'],
+    ['#/play/all/atlas', 'input[type=search]'],
+    ['#/g/cars/all/flashcards', '[data-game-flashcards]'],
+    ['#/g/cars/all/reference', '[data-game-reference]'],
+    ['#/', '[data-blandified-home]'],
+  ]) {
+    await navigate(route);
+    if (!(await cdp.eval(`!!document.querySelector('${selector}')`))) throw new Error('Offline route failed ' + route);
+  }
+  await settings();
+  if (!(await cdp.eval(`document.querySelector('[aria-label="Quiz pace"]').value === 'fast' &&
+      document.querySelector('[aria-label="Check for update"]').innerText === 'Offline'`))) {
+    throw new Error('Fast pace or offline status lost after reload');
+  }
+  if (await cdp.eval(`window.routeFlashes || getComputedStyle(document.querySelector('.view-enter')).animationName !== 'none'`)) {
+    throw new Error('Offline transition flashed loading state or ignored Reduce Motion');
+  }
+  const failures = cdp.events.slice(offlineStart).filter(e => e.method === 'Network.loadingFailed' && !e.params.canceled);
+  if (failures.length) throw new Error('Offline network failures ' + JSON.stringify(failures));
+  console.log('SMOKE PASS: Lazy offline routes, scroll to top, pace persistence and manual update status');
 
   // Zero console errors, zero uncaught exceptions, zero HTTP >= 400
   const pageErrors = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');

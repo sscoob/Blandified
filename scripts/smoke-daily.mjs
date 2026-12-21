@@ -45,13 +45,18 @@ async function playDaily(practice) {
       button('Resume round').click();
       await wait(50);
     }
-    key(i % 2 ? 'Enter' : ' ');
+    if (i < 2) {
+      const advance = stage.querySelector('main [role="status"] button');
+      advance.click();
+      advance.click();
+    } else key(i % 2 ? 'Enter' : ' ');
     await wait(70);
   }
   const summary = document.querySelector('[data-quiz-summary]');
   if (games.size !== 4 || !summary?.innerText.includes(practice ? '10/10' : '5/10') || !summary.querySelector('[data-share-result]')) {
     throw new Error('Daily summary missing or incorrect');
   }
+  if (!summary.innerText.includes('Best streak') || summary.scrollHeight > innerHeight) throw new Error('Daily streak or summary overflow');
   const daily = read().daily;
   if (daily?.streak !== 1 || daily.completedDates.length !== 1 || daily.today?.score !== 5) throw new Error('Daily score or streak changed');
   if (!practice) {
@@ -105,7 +110,20 @@ export async function smokeDaily(cdp, captureShot, sleep) {
   if (!(await cdp.eval(`document.querySelector('[data-daily-card]')?.textContent.includes('Completed today · 5/10 · 1-day streak')`))) {
     throw new Error('Daily completion lost across reload');
   }
+  if (!(await cdp.eval("document.body.innerText.includes('Weak Spots (') && !!document.querySelector('[data-game-card] [data-weak-count]')"))) {
+    throw new Error('Missing Weak Spots shortcut or badge');
+  }
+  if (await cdp.eval("[...document.querySelectorAll('[data-game-card] h2')].some(h => h.scrollWidth > h.clientWidth)")) {
+    throw new Error('Weak counts clipped a game title');
+  }
   await captureShot('daily-completed.png');
+  await cdp.eval("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Weak Spots (')).click()");
+  await sleep(450);
+  if (!await cdp.eval("location.hash.endsWith('/weak-spots') && !!document.querySelector('header')")) {
+    throw new Error('Weak Spots shortcut did not open a review pack');
+  }
+  await cdp.eval("location.hash = '#/'");
+  await sleep(350);
   await cdp.send('Network.emulateNetworkConditions', { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1 });
   console.log('SMOKE PASS: Offline Daily 100dvh, all games, pause, keyboard, feedback, Weak Spots, details, share, replay and reload');
 

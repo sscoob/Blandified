@@ -11,7 +11,7 @@ import {
   MapPin,
   Type,
 } from 'lucide-react';
-import { randomSelection, ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
+import { randomSelection, ReferenceFilterBar, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { normalizeSearch } from '../../lib/quiz';
 import { isItemMastered } from '../engine.ts';
 import type { GameDef, GameItem, LocatorProps, ReferenceProps } from '../types.ts';
@@ -192,7 +192,7 @@ function Locator({ items, targetId, picked, answered, onPick }: LocatorProps) {
             ? { background: 'var(--error)', color: '#fff' }
             : inPack
               ? { background: 'var(--surface-active)', border: '1px solid var(--border-strong)' }
-              : { background: 'var(--surface)', border: '1px solid var(--border)', opacity: 0.4 };
+              : { background: 'var(--surface)', border: '1px solid var(--border-strong)', opacity: 0.4 };
         return { style, label: isTarget || isWrong ? e.symbol : '', className: isTarget ? 'animate-badge-pop' : '' };
       }}
     />
@@ -203,6 +203,7 @@ function Reference({ items, progress }: ReferenceProps) {
   const [open, setOpen] = useState<ChemElement | null>(null);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ReferenceFilter>('all');
+  const [category, setCategory] = useState('');
   const [view, setView] = useState<'table' | 'list'>('table');
   const inPack = useMemo(() => new Set(items.map((i) => i.id)), [items]);
   const search = normalizeSearch(query);
@@ -220,6 +221,7 @@ function Reference({ items, progress }: ReferenceProps) {
   }, [progress]);
   const matches = useMemo(() => {
     const passesFilter = (element: ChemElement) => {
+      if (category && element.category !== category) return false;
       const p = progress[element.id];
       if (filter === 'mastered') return isItemMastered(p);
       if (filter === 'weak') return (p?.weakWeight ?? 0) > 0;
@@ -235,26 +237,33 @@ function Reference({ items, progress }: ReferenceProps) {
         element.aliases?.some((alias) => normalizeSearch(alias).includes(search));
     });
     return exact && passesFilter(exact) ? [exact, ...result] : result;
-  }, [search, filter, progress]);
-  const showList = Boolean(search) || filter !== 'all' || view === 'list';
+  }, [search, filter, progress, category]);
+  const showList = Boolean(search || category) || filter !== 'all' || view === 'list';
   return (
     <div className="flex flex-col gap-4">
       <ReferenceSearch onRandom={randomSelection(matches, setOpen)} label="Find an element" placeholder="Name, symbol, or atomic number" value={query} onChange={setQuery} />
-      {!search && filter === 'all' && (
-        <div className="surface-static grid grid-cols-2 gap-1 rounded-xl p-1" role="group" aria-label="Element view">
-          {(['table', 'list'] as const).map((choice) => (
-            <button
-              type="button"
-              key={choice}
-              aria-pressed={view === choice}
-              onClick={() => setView(choice)}
-              className={`min-h-11 rounded-lg text-sm font-medium ${choice === view ? 'bg-[var(--surface-active)] text-[var(--text)]' : 'text-[var(--text-muted)]'}`}
-            >
-              {choice === 'table' ? 'Table' : 'List'}
-            </button>
-          ))}
-        </div>
-      )}
+      <div className="flex items-center gap-2">
+        <select aria-label="Element category" value={category} onChange={event => setCategory(event.target.value)}
+          className="min-h-11 min-w-0 flex-1 rounded-xl border border-[var(--border-card)] bg-[var(--surface)] px-2 text-base">
+          <option value="">All categories</option>
+          {Object.entries(CATEGORY_LABEL).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+        </select>
+        {!search && !category && filter === 'all' && (
+          <div className="surface-static grid w-[42%] grid-cols-2 rounded-xl p-0.5" role="group" aria-label="Element view">
+            {(['table', 'list'] as const).map((choice) => (
+              <button
+                type="button"
+                key={choice}
+                aria-pressed={view === choice}
+                onClick={() => setView(choice)}
+                className={`min-h-11 rounded-lg text-sm font-medium ${choice === view ? 'bg-[var(--surface-active)] text-[var(--text)]' : 'text-[var(--text-muted)]'}`}
+              >
+                {choice === 'table' ? 'Table' : 'List'}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
       {showList && <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />}
       {showList ? (
         matches.length ? (
@@ -282,8 +291,8 @@ function Reference({ items, progress }: ReferenceProps) {
         ) : (
           <div className="py-6 text-center text-sm text-[var(--text-muted)]">
             <p role="status">No matching elements.</p>
-            {(query || filter !== 'all') && (
-              <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
+            {(query || category || filter !== 'all') && (
+              <button type="button" onClick={() => { setQuery(''); setFilter('all'); setCategory(''); setView('table'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
                 Reset filters
               </button>
             )}
@@ -295,7 +304,7 @@ function Reference({ items, progress }: ReferenceProps) {
             ariaLabel="Periodic table"
             onPick={setOpen}
             render={(e) => ({
-              style: { ...tileStyle(e), opacity: inPack.has(e.id) ? 1 : 0.35 },
+              style: { ...tileStyle(e), opacity: inPack.has(e.id) ? 1 : 0.4 },
               label: (
                 <span className="relative">
                   {e.symbol}
@@ -318,9 +327,10 @@ function Reference({ items, progress }: ReferenceProps) {
         </>
       )}
       {open && (
-        <DetailSheet title={open.name} onClose={() => setOpen(null)}>
+        <DetailSheet title={open.name} onClose={() => setOpen(null)}
+          progress={progress[open.id]}
+          items={matches} selected={open} onSelect={setOpen}>
           {renderDetail(open)}
-          <ReferencePager items={matches} selected={open} onSelect={setOpen} />
         </DetailSheet>
       )}
     </div>
@@ -346,7 +356,7 @@ function Cover() {
 export const elementsGame: GameDef = {
   id: 'elements',
   title: 'Chemical Elements',
-  tagline: 'All 118 elements: symbols, names, numbers and the periodic table',
+  tagline: 'Symbols and atomic numbers',
   noun: 'element',
   nounPlural: 'elements',
   items: ELEMENTS,

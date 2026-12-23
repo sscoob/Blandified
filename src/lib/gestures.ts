@@ -11,8 +11,8 @@ export type SwipeDecision = 'know' | 'learn' | null;
  * Directional tint feedback while dragging a flashcard.
  * Returns null inside the +/-18px deadzone so borders never flicker near center.
  */
-export function getSwipeTintDirection(dx: number): SwipeDecision {
-  if (Math.abs(dx) < SWIPE_DEADZONE_X) return null;
+export function getSwipeTintDirection(dx: number, dy = 0): SwipeDecision {
+  if (Math.abs(dx) <= Math.abs(dy) || Math.abs(dx) < SWIPE_DEADZONE_X) return null;
   return dx > 0 ? 'know' : 'learn';
 }
 

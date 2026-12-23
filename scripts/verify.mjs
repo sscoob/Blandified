@@ -258,7 +258,11 @@ if (!DATA_ONLY) {
     precacheUrls.length === uniquePrecacheUrls.size && uniquePrecacheUrls.size >= 235,
     `sw.js precache mismatch: ${precacheUrls.length} entries (${uniquePrecacheUrls.size} unique)`,
   );
-  for (const directory of ['assets', 'flags', 'monuments']) {
+  const { CAR_BRANDS } = await import('../src/games/cars/data.ts');
+  for (const { id } of CAR_BRANDS) {
+    assert(uniquePrecacheUrls.has(`logos/${id}.svg`), `Missing offline logo: ${id}`);
+  }
+  for (const directory of ['assets', 'flags', 'monuments', 'logos']) {
     for (const file of fs.readdirSync(path.join(DIST, directory))) {
       const url = directory + '/' + file;
       assert(uniquePrecacheUrls.has(url), 'Missing offline asset: ' + url);

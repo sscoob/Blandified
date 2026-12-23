@@ -185,10 +185,11 @@ export function PackMenuView({
               {stats.starsEarned} / {stats.totalStars} stars
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
+          <div role="progressbar" aria-label="Mastery" aria-valuenow={stats.mastered} aria-valuemax={stats.total || 1}
+            className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-card)]">
             <div
               className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-500 ease-out"
-              style={{ transform: `scaleX(${stats.percent / 100})` }}
+              style={{ transform: `scaleX(${stats.total ? stats.mastered / stats.total : 0})` }}
             />
           </div>
         </div>
@@ -403,8 +404,8 @@ export function PackMenuView({
                           <ModeIcon modeId={m.id} />
                         </div>
                         <div className="min-w-0">
-                          <div className="truncate text-[14px] font-semibold tabular-nums">{m.title}</div>
-                          <div className="truncate text-xs text-[var(--text-muted)] tabular-nums">
+                          <div className="text-[15px] font-semibold tracking-tight tabular-nums">{m.title}</div>
+                          <div className="text-xs text-[var(--text-muted)] tabular-nums">
                             {statLine}
                           </div>
                         </div>

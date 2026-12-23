@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ArrowLeft, Check, RotateCcw, Settings, X } from 'lucide-react';
 import type { RatingSnapshot } from '../lib/flashcardUndo';
-import { FlashcardProgress, UndoRating } from '../components/FlashcardProgress';
+import { FlashcardProgress, paintSwipeHint, SwipeHint, UndoRating } from '../components/FlashcardProgress';
 import { evaluateSwipeRelease } from '../lib/gestures';
 import { haptic, playSound } from '../lib/sound.ts';
 import { buildItemQueue } from './engine.ts';
@@ -42,11 +42,19 @@ export function GameFlashcardsView({
   const card = deck[index];
   const done = index >= deck.length;
   const rating = useRef(false);
+  const hintRef = useRef<HTMLDivElement>(null);
+  const frame = useRef<number | null>(null);
   const swipeStart = useRef<{ x: number; y: number; time: number } | null>(null);
+  const cancelSwipe = () => {
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = null;
+    swipeStart.current = null;
+    paintSwipeHint(hintRef.current, 0, 0);
+  };
   useLayoutEffect(() => {
     rating.current = false;
-    swipeStart.current = null;
   }, [deck, index]);
+  useLayoutEffect(() => cancelSwipe, [deck, index, flipped, paused]);
 
   useEffect(() => {
     const next = deck[index + 1];
@@ -70,16 +78,27 @@ export function GameFlashcardsView({
   );
 
   const startSwipe = (event: React.TouchEvent<HTMLDivElement>) => {
-    swipeStart.current = null;
+    cancelSwipe();
     const touch = event.touches[0];
     if (paused || !flipped || event.touches.length !== 1 || !touch) return;
     if (event.target instanceof Element && event.target.closest('button, a[href]')) return;
     swipeStart.current = { x: touch.clientX, y: touch.clientY, time: event.timeStamp };
   };
 
+  const moveSwipe = (event: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeStart.current;
+    const touch = event.touches[0];
+    if (!start || !touch || event.touches.length !== 1) return;
+    if (frame.current !== null) cancelAnimationFrame(frame.current);
+    frame.current = requestAnimationFrame(() => {
+      frame.current = null;
+      paintSwipeHint(hintRef.current, touch.clientX - start.x, touch.clientY - start.y);
+    });
+  };
+
   const finishSwipe = (event: React.TouchEvent<HTMLDivElement>) => {
     const start = swipeStart.current;
-    swipeStart.current = null;
+    cancelSwipe();
     const touch = event.changedTouches[0];
     if (!start || !touch || event.touches.length) return;
     const dx = touch.clientX - start.x;
@@ -173,35 +192,39 @@ export function GameFlashcardsView({
         ) : (
           <>
             <FlashcardProgress reviewed={index} total={deck.length} />
-            <div
-              key={card.id}
-              className="surface-static mt-2 flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain rounded-3xl"
-              style={{ touchAction: 'pan-y pinch-zoom' }}
-              data-flashcard-flipped={flipped}
-              onTouchStart={startSwipe}
-              onTouchCancel={() => { swipeStart.current = null; }}
-              onTouchEnd={finishSwipe}
-            >
-              <button
-                type="button"
-                onClick={() => setFlipped((f) => !f)}
-                aria-label={flipped ? 'Show front of card' : 'Reveal answer'}
-                aria-expanded={flipped}
-                className={flipped
-                  ? 'btn-press min-h-11 shrink-0 self-end px-5 text-xs font-medium text-[var(--text-muted)]'
-                  : 'flex flex-1 flex-col items-center justify-center gap-4 p-5'}
+            <div className="relative mt-2 min-h-0 flex-1">
+              <div
+                key={card.id}
+                className="surface-static flex h-full flex-col overflow-y-auto overscroll-contain rounded-3xl"
+                style={{ touchAction: 'pan-y pinch-zoom' }}
+                data-flashcard-flipped={flipped}
+                onTouchStart={startSwipe}
+                onTouchMove={moveSwipe}
+                onTouchCancel={cancelSwipe}
+                onTouchEnd={finishSwipe}
               >
-                {flipped ? 'Show front' : <>
-                  {game.renderFace(card, mode.front, 'card')}
-                  <span className="text-xs font-medium text-[var(--text-muted)]">Tap to reveal</span>
-                </>}
-              </button>
-              {flipped && (
-                <div className="animate-modal-pop flex-1 px-5 pb-5">
-                  {game.renderDetail(card)}
-                  <p className="mt-4 text-center text-xs text-[var(--text-muted)]">Swipe left to review · right if known</p>
-                </div>
-              )}
+                <button
+                  type="button"
+                  onClick={() => setFlipped((f) => !f)}
+                  aria-label={flipped ? 'Show front of card' : 'Reveal answer'}
+                  aria-expanded={flipped}
+                  className={flipped
+                    ? 'btn-press min-h-11 shrink-0 self-end px-5 text-xs font-medium text-[var(--text-muted)]'
+                    : 'flex flex-1 flex-col items-center justify-center gap-4 p-5'}
+                >
+                  {flipped ? 'Show front' : <>
+                    {game.renderFace(card, mode.front, 'card')}
+                    <span className="text-xs font-medium text-[var(--text-muted)]">Tap to reveal</span>
+                  </>}
+                </button>
+                {flipped && (
+                  <div className="animate-modal-pop flex-1 px-5 pb-5">
+                    {game.renderDetail(card)}
+                    <p className="mt-4 text-center text-xs text-[var(--text-muted)]">Swipe left to review · right if known</p>
+                  </div>
+                )}
+              </div>
+              <SwipeHint ref={hintRef} />
             </div>
             <UndoRating enabled={Boolean(last) && !paused} onUndo={() => {
               if (!last || paused || rating.current) return;

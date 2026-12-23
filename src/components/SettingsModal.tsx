@@ -247,7 +247,7 @@ export function SettingsModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div
-          className="flex shrink-0 items-center justify-between bg-[var(--bg)] px-5 py-4"
+          className="flex shrink-0 items-center justify-between bg-[var(--bg)] px-4 py-3"
           style={{
             borderBottom: '1px solid var(--border)',
           }}
@@ -270,10 +270,10 @@ export function SettingsModal({
           </button>
         </div>
 
-        <div className="flex flex-1 flex-col gap-5 overflow-y-auto px-5 py-4 safe-bottom">
-          <section className="flex flex-col gap-2">
-            <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
-              Appearance
+        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto overscroll-contain bg-[var(--bg)] px-3 pt-3 safe-bottom [&_button]:min-h-11 [&_input]:min-h-11">
+          <section className="surface-static flex shrink-0 flex-col gap-2 rounded-2xl p-3.5">
+            <h3 className="text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">
+              Appearance &amp; Study
             </h3>
             <div className="grid grid-cols-2 gap-2">
               <button
@@ -323,42 +323,41 @@ export function SettingsModal({
                 <option value="fast">Fast</option>
               </select>
             </label>
+            <div className="divide-y divide-[var(--border)] border-t border-[var(--border)]">
+              <ToggleRow
+                title="Atlas: Include Territories (+35)"
+                subtitle="Adds Taiwan, Kosovo, Hong Kong, Puerto Rico, Greenland, and more"
+                checked={settings.includeTerritories}
+                onToggle={() =>
+                  onUpdateSettings({ includeTerritories: !settings.includeTerritories })
+                }
+              />
+              <ToggleRow
+                title="Sound Effects"
+                subtitle="Subtle synthesized ticks and chimes"
+                checked={settings.soundEnabled}
+                onToggle={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })}
+              />
+              <ToggleRow
+                title="Haptics"
+                subtitle="Short vibration on correct and wrong answers (phones that support it)"
+                checked={settings.hapticsEnabled}
+                onToggle={() => onUpdateSettings({ hapticsEnabled: !settings.hapticsEnabled })}
+              />
+              <ToggleRow
+                title="Atlas: Flag Hint in Locate on Map"
+                subtitle="Show country flag beside name while locating on the map"
+                checked={settings.showFlagInMapLocate}
+                onToggle={() =>
+                  onUpdateSettings({ showFlagInMapLocate: !settings.showFlagInMapLocate })
+                }
+              />
+            </div>
           </section>
 
-          <section className="divide-y divide-[var(--border)]">
-            <ToggleRow
-              title="Atlas: Include Territories (+35)"
-              subtitle="Adds Taiwan, Kosovo, Hong Kong, Puerto Rico, Greenland, and more"
-              checked={settings.includeTerritories}
-              onToggle={() =>
-                onUpdateSettings({ includeTerritories: !settings.includeTerritories })
-              }
-            />
-            <ToggleRow
-              title="Sound Effects"
-              subtitle="Subtle synthesized ticks and chimes"
-              checked={settings.soundEnabled}
-              onToggle={() => onUpdateSettings({ soundEnabled: !settings.soundEnabled })}
-            />
-            <ToggleRow
-              title="Haptics"
-              subtitle="Short vibration on correct and wrong answers (phones that support it)"
-              checked={settings.hapticsEnabled}
-              onToggle={() => onUpdateSettings({ hapticsEnabled: !settings.hapticsEnabled })}
-            />
-            <ToggleRow
-              title="Atlas: Flag Hint in Locate on Map"
-              subtitle="Show country flag beside name while locating on the map"
-              checked={settings.showFlagInMapLocate}
-              onToggle={() =>
-                onUpdateSettings({ showFlagInMapLocate: !settings.showFlagInMapLocate })
-              }
-            />
-          </section>
-
-          <section className="flex flex-col gap-2.5">
+          <section className="surface-static flex shrink-0 flex-col gap-2.5 rounded-2xl p-3.5">
             <div className="flex items-center justify-between">
-              <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
+              <h3 className="text-xs font-semibold tracking-wide text-[var(--text-muted)] uppercase">
                 Backup &amp; Sync
               </h3>
               <span className="inline-flex items-center gap-1 text-[11px] text-[var(--text-muted)]">
@@ -500,7 +499,7 @@ export function SettingsModal({
                 style={{
                   backgroundColor:
                     statusMsg.kind === 'ok' ? 'var(--success-soft)' : 'var(--error-soft)',
-                  color: statusMsg.kind === 'ok' ? 'var(--success)' : 'var(--error)',
+                  color: statusMsg.kind === 'ok' ? 'var(--success-text)' : 'var(--error-text)',
                 }}
               >
                 {statusMsg.text}
@@ -508,13 +507,14 @@ export function SettingsModal({
             )}
           </section>
 
-          <section className="pt-1">
+          <section className="surface-static shrink-0 rounded-2xl p-3.5">
+            <h3 className="mb-2 text-xs font-semibold tracking-wide text-[var(--error-text)] uppercase">Danger Zone</h3>
             {!confirmResetAll ? (
               <button
                 type="button"
                 disabled={backupBusy}
                 onClick={() => setConfirmResetAll(true)}
-                className="btn-press flex min-h-11 w-full items-center justify-center gap-2 min-h-11 rounded-xl py-2.5 text-xs font-medium text-[var(--error)]"
+                className="btn-press flex min-h-11 w-full items-center justify-center gap-2 rounded-xl py-2.5 text-xs font-medium text-[var(--error-text)]"
                 style={{ border: '1px solid rgba(239, 68, 68, 0.25)' }}
               >
                 <Trash2 className="h-3.5 w-3.5" />
@@ -528,7 +528,7 @@ export function SettingsModal({
                   border: '1px solid rgba(239, 68, 68, 0.3)',
                 }}
               >
-                <p id="reset-warning" className="text-xs font-medium text-[var(--error)]">
+                <p id="reset-warning" className="text-xs font-medium text-[var(--error-text)]">
                   Clear all mastery stats, weak spots, stars and Daily Challenge history?
                 </p>
                 <div className="mt-2.5 flex gap-2">

@@ -1,4 +1,4 @@
-import { useMemo } from 'react';
+import { memo, useMemo } from 'react';
 import {
   ArrowLeft,
   ChevronRight,
@@ -15,7 +15,6 @@ import {
   getPackCountries,
   getPackStats,
   getWeakSpotCountries,
-  isCountryMastered,
   REGION_PACKS,
 } from '../lib/packs';
 import type { Continent, Country, CountryProgress, ModeBest, PackId } from '../types';
@@ -37,7 +36,7 @@ interface HomeViewProps {
   onOpenSettings: () => void;
 }
 
-function ContinentSilhouette({ continent }: { continent: Continent }) {
+const ContinentSilhouette = memo(function ContinentSilhouette({ continent }: { continent: Continent }) {
   const paths = useMemo(() => getContinentSilhouettePaths(continent), [continent]);
   return (
     <svg
@@ -51,7 +50,7 @@ function ContinentSilhouette({ continent }: { continent: Continent }) {
       ))}
     </svg>
   );
-}
+});
 
 export function HomeView({
   onBack,
@@ -66,14 +65,6 @@ export function HomeView({
   onOpenGeoTrack,
   onOpenSettings,
 }: HomeViewProps) {
-  const totalMastered = useMemo(() => {
-    let count = 0;
-    for (const c of activeCountries) {
-      if (isCountryMastered(progressMap[c.code])) count++;
-    }
-    return count;
-  }, [activeCountries, progressMap]);
-
   const weakSpots = useMemo(
     () => getWeakSpotCountries(activeCountries, progressMap),
     [activeCountries, progressMap],
@@ -124,7 +115,7 @@ export function HomeView({
               style={{ border: '1px solid var(--border-card)' }}
             >
               <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-              {totalMastered} / {activeCountries.length} Mastered
+              {worldStats.mastered} / {activeCountries.length} Mastered
             </span>
           </div>
           <button

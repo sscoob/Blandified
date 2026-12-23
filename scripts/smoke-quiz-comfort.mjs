@@ -60,12 +60,17 @@ async function exerciseRound(game, blitz) {
   if (document.documentElement.scrollHeight > innerHeight || document.querySelector('[data-share-result]').getBoundingClientRect().bottom > innerHeight) {
     throw new Error('Quiz summary overflow');
   }
+  if (!document.querySelector('[data-quiz-summary] [data-quiz-result]')?.innerText.includes('0%')) {
+    throw new Error('Wrong accuracy on summary');
+  }
+  if (document.querySelector('[data-quiz-result]').textContent.includes('?')) throw new Error('Corrupted summary subtitle');
   // Tap the first missed item on the summary to verify detail inspection + paging
   const missedButtons = [...document.querySelectorAll('section button')].filter(b => b.closest('section')?.querySelector('h3')?.textContent?.includes('Missed'));
   if (missedButtons.length < 2) throw new Error('Expected tappable missed item buttons on summary');
   missedButtons[0].click();
   await until(() => document.querySelector('[role="dialog"]'), 'Tapping a missed item did not open DetailSheet');
   const detailDialog = document.querySelector('[role="dialog"]');
+  if (!detailDialog.querySelector('[data-mastery="Weak spot"]')) throw new Error('Missing weak status on missed item');
   const firstTitle = detailDialog.getAttribute('aria-label');
   const nextBtn = [...detailDialog.querySelectorAll('button')].find(b => b.textContent.trim() === 'Next');
   if (!nextBtn || nextBtn.disabled) throw new Error('Expected Next button in missed-item DetailSheet');

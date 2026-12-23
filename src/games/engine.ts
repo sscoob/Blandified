@@ -9,6 +9,11 @@ export function isItemMastered(p: ItemProgress | undefined): boolean {
   return Boolean(p && p.correct >= 1 && p.weakWeight === 0);
 }
 
+export function masteryLabel(progress: ItemProgress | undefined) {
+  if (progress?.weakWeight) return 'Weak spot';
+  return isItemMastered(progress) ? 'Mastered' : 'Unseen';
+}
+
 export function applyItemResult(prev: ItemProgress | undefined, correct: boolean, now = Date.now()): ItemProgress {
   const base = prev ?? { correct: 0, wrong: 0, streak: 0, lastSeen: 0, weakWeight: 0 };
   return correct

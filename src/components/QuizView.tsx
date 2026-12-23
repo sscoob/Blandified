@@ -12,7 +12,6 @@ import {
   RotateCcw,
   Settings,
   Sparkles,
-  Star,
   Timer,
   X,
 } from 'lucide-react';
@@ -31,7 +30,7 @@ import type {
 } from '../types';
 import { Flag } from './Flag';
 import { MapView } from './MapView';
-import { ReferencePager } from './ReferenceSearch';
+import { Feedback, QuizResult } from './QuizResult';
 import { ShareResultButton } from './ShareResultButton';
 
 interface QuizViewProps {
@@ -185,10 +184,8 @@ function QuizSession({
       cache.set(code, flag);
       return flag;
     };
-    const choices = currentChoices.map((country) => getFlag(country.code));
-    const targetFlag = getFlag(currentTarget.code);
-    const required = isFlagChoices ? choices : [targetFlag];
-    for (const country of upcomingChoices) getFlag(country.code);
+    const required = isFlagChoices ? currentChoices.map(country => getFlag(country.code)) : [getFlag(currentTarget.code)];
+    if (isFlagChoices) for (const country of upcomingChoices) getFlag(country.code);
     for (let offset = 1; offset <= 3; offset++) {
       const index = questionIndex + offset;
       const country = sessionPool[isBlitz ? index % sessionPool.length : index];
@@ -412,7 +409,7 @@ function QuizSession({
       .filter((c): c is Country => Boolean(c));
 
     return (
-      <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
+      <div data-quiz-summary className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]">
         <div className="mx-auto flex h-dvh w-full max-w-md flex-col gap-3 px-4 safe-bottom tabular-nums">
           <header className="sticky-header -mx-4 flex items-center justify-between px-4 pb-2">
             <button
@@ -424,87 +421,26 @@ function QuizSession({
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
             </button>
-            <span className="text-xs font-medium text-[var(--text-muted)]">Session Summary</span>
-            <div className="w-9" />
+            <span className="text-base font-semibold tracking-tight">Session Summary</span>
+            <div className="w-11" />
           </header>
 
-          <div className="surface-static flex shrink-0 flex-col items-center rounded-2xl px-5 py-4 text-center">
-            <div className="relative flex h-16 w-16 items-center justify-center">
-              <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="28"
-                  fill="none"
-                  stroke="var(--surface-active)"
-                  strokeWidth="4"
-                />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="28"
-                  fill="none"
-                  stroke={starred ? 'var(--star)' : accuracy >= 80 ? 'var(--success)' : 'var(--accent)'}
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray={175.93}
-                  strokeDashoffset={175.93 * (1 - accuracy / 100)}
-                  className="transition-[stroke-dashoffset] duration-700 ease-out"
-                />
-              </svg>
-              <div
-                className={`animate-star-pop flex h-11 w-11 items-center justify-center rounded-full ${
-                  starred
-                    ? 'bg-[var(--star-soft)] text-[color-mix(in_srgb,var(--star)_50%,var(--text))]'
-                    : 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'
-                }`}
-              >
-                {starred ? (
-                  <Star className="h-5 w-5 fill-current" strokeWidth={1.85} />
-                ) : (
-                  <Sparkles className="h-5 w-5" strokeWidth={1.85} />
-                )}
-              </div>
-            </div>
-            <h2 className="mt-3 text-xl font-semibold tracking-tight">
-              {isPractice ? 'Practice complete' : starred ? 'Mode Starred!' : lives === 0 ? 'Out of Lives' : 'Round Complete'}
-            </h2>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">
-              {isBlitz
-                ? `${score} correct in 60 seconds`
-                : `${score} of ${answeredCount} correct`}
-            </p>
-            {!starred && !isPractice && (
-              <p className="mt-2 text-xs text-[var(--text-muted)]">
-                {getStarRequirementHint({ isBlitz, poolLength: sessionPool.length })}
-              </p>
-            )}
-
-            <div className="mt-5 grid w-full grid-cols-3 gap-2">
-              <div className="rounded-xl bg-[var(--surface-subtle)] py-3">
-                <div className="tabular-nums text-lg font-semibold">{score}</div>
-                <div className="text-[11px] text-[var(--text-muted)]">Score</div>
-              </div>
-              <div className="rounded-xl bg-[var(--surface-subtle)] py-3">
-                <div className="tabular-nums text-lg font-semibold">{accuracy}%</div>
-                <div className="text-[11px] text-[var(--text-muted)]">Accuracy</div>
-              </div>
-              <div className="rounded-xl bg-[var(--surface-subtle)] py-3">
-                <div className="tabular-nums text-lg font-semibold">{bestStreak}</div>
-                <div className="text-[11px] text-[var(--text-muted)]">Best Streak</div>
-              </div>
-            </div>
-          </div>
-
+          <QuizResult
+            centered={missedCountries.length === 0}
+            title={isPractice ? 'Practice complete' : starred ? 'Star earned!' : lives <= 0 ? 'Out of lives' : 'Round complete'}
+            subtitle={isBlitz ? `${score} correct in 60 seconds` : `${score} of ${answeredCount} correct`}
+            score={score} accuracy={accuracy} best={bestStreak} starred={starred}
+            hint={starred || isPractice ? undefined : getStarRequirementHint({ isBlitz, poolLength: sessionPool.length })}
+          />
           {missedCountries.length > 0 && (
-            <section className="flex min-h-0 flex-col gap-2">
+            <section className="flex min-h-0 flex-1 flex-col gap-2">
               <div className="flex items-center justify-between px-0.5">
-                <h3 className="text-[11px] font-semibold tracking-wider text-[var(--text-muted)] uppercase">
+                <h3 className="text-sm font-semibold">
                   Missed ({missedCountries.length})
                 </h3>
                 <span className="text-[11px] text-[var(--text-muted)]">Added to Weak Spots</span>
               </div>
-              <div className="surface-static flex max-h-52 flex-col divide-y divide-[var(--border)] overflow-y-auto rounded-2xl">
+              <div className="surface-static flex flex-col divide-y divide-[var(--border)] overflow-y-auto rounded-2xl">
                 {missedCountries.map((c) => (
                   <button
                     key={c.code}
@@ -525,7 +461,9 @@ function QuizSession({
           )}
 
           {inspectedMissed && (
-            <DetailSheet title={inspectedMissed.name} onClose={() => setInspectedMissed(null)}>
+            <DetailSheet title={inspectedMissed.name} onClose={() => setInspectedMissed(null)}
+              progress={progressMap[inspectedMissed.code]}
+              items={missedCountries} selected={inspectedMissed} onSelect={setInspectedMissed}>
               <div className="flex flex-col gap-4 pb-2">
                 <div className="flex items-center gap-3.5">
                   <Flag code={inspectedMissed.code} name={inspectedMissed.name} priority className="w-16 shrink-0 rounded-lg" />
@@ -547,7 +485,6 @@ function QuizSession({
                   className="h-52 w-full shrink-0"
                 />
               </div>
-              <ReferencePager items={missedCountries} selected={inspectedMissed} onSelect={setInspectedMissed} />
             </DetailSheet>
           )}
 
@@ -739,17 +676,11 @@ function QuizSession({
 
         {/* CENTER STAGE (flex-1 min-h-0 guarantees zero-scroll fit on every iPhone size) */}
         <main className={`relative flex min-h-0 flex-1 flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl flag-stage-vignette ${mapWrongCode ? 'animate-stage-error' : ''}`}>
-          {lostHeart && (
-            <div role="status" className="animate-pill-in pointer-events-none absolute bottom-2.5 left-2.5 z-10 flex items-center gap-1 whitespace-nowrap rounded-full border border-[var(--error)] bg-[var(--surface)]/95 px-2.5 py-1 text-xs font-semibold text-[var(--error-text)] tabular-nums backdrop-blur-md">
-              <Heart className="h-3 w-3 fill-current text-[var(--error)]" aria-hidden="true" />
-              Incorrect -1
-            </div>
-          )}
           {selectedCode !== null && (
-            <button type="button" aria-label="Continue to next question" className="absolute inset-0 z-20"
+            <button type="button" aria-label="Continue to next question" className="absolute inset-0 z-20 flex items-end justify-center pb-3"
               onClick={() => feedback.finish()}>
-              <span className="absolute bottom-2.5 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full border border-[var(--border-card)] bg-[var(--surface)] px-3 py-1 text-xs font-medium">
-                Next <ChevronRight className="size-3.5" />
+              <span role="status">
+                <Feedback correct={!mapWrongCode} message={lostHeart ? 'Incorrect −1' : mapWrongCode ? 'Incorrect' : 'Correct'} />
               </span>
             </button>
           )}
@@ -931,14 +862,14 @@ function QuizSession({
                     disabled={isEliminated || selectedCode !== null}
                     onClick={() => handleAnswer(c.code)}
                     aria-label={isFlagChoices ? c.name : undefined}
-                    className={`btn-press answer-card-sheen relative flex items-center justify-center rounded-2xl text-center font-medium leading-tight text-balance active:scale-[0.98] disabled:cursor-default
-                      ${isSixChoices ? 'min-h-[54px] text-[13px]' : 'min-h-[64px] text-[14px]'}
+                    className={`btn-press answer-card-sheen relative flex items-center justify-center rounded-2xl text-center font-semibold leading-tight text-balance [overflow-wrap:anywhere] disabled:cursor-default
+                      ${isSixChoices ? 'min-h-[54px] text-[13px]' : 'min-h-[68px] text-[15px]'}
                       ${isFlagChoices ? 'p-2.5' : 'px-7 py-2'}
                       ${isDimmed ? 'opacity-35' : ''}
                       ${showWrong ? 'animate-wrong-shake' : ''}`}
                     style={{
                       backgroundColor: showCorrect ? 'var(--success-soft)' : showWrong ? 'var(--error-soft)' : 'var(--surface)',
-                      border: `1.5px solid ${showCorrect ? 'var(--success)' : showWrong ? 'var(--error)' : 'var(--border)'}`,
+                      border: `1px solid ${showCorrect ? 'var(--success)' : showWrong ? 'var(--error)' : 'var(--border-card)'}`,
                       color: showCorrect ? 'var(--success-text)' : showWrong ? 'var(--error-text)' : 'var(--text)',
                     }}
                   >

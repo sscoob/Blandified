@@ -1,5 +1,6 @@
 import { lazy, startTransition, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BlandifiedHome } from './components/BlandifiedHome';
+import { prefetchOnIdle } from './lib/prefetch';
 import { restoreRating } from './lib/flashcardUndo';
 import { completeDaily } from './lib/dailyProgress';
 import { applyItemResult, emptyGameProgress, gameModeKey, getPackItems, mergeModeBest } from './games/engine';
@@ -31,17 +32,30 @@ import type {
   ScoredModeId,
 } from './types';
 
-const AtlasView = lazy(() => import('./components/AtlasView').then(m => ({ default: m.AtlasView })));
-const DailyChallengeView = lazy(() => import('./components/DailyChallengeView').then(m => ({ default: m.DailyChallengeView })));
-const GameFlashcardsView = lazy(() => import('./games/GameFlashcardsView').then(m => ({ default: m.GameFlashcardsView })));
-const GameHubView = lazy(() => import('./games/GameHubView').then(m => ({ default: m.GameHubView })));
-const GameQuizView = lazy(() => import('./games/GameQuizView').then(m => ({ default: m.GameQuizView })));
-const GameReferenceView = lazy(() => import('./games/GameReferenceView').then(m => ({ default: m.GameReferenceView })));
-const FlashcardsView = lazy(() => import('./components/FlashcardsView').then(m => ({ default: m.FlashcardsView })));
-const HomeView = lazy(() => import('./components/HomeView').then(m => ({ default: m.HomeView })));
-const PackMenuView = lazy(() => import('./components/PackMenuView').then(m => ({ default: m.PackMenuView })));
-const QuizView = lazy(() => import('./components/QuizView').then(m => ({ default: m.QuizView })));
-const SettingsModal = lazy(() => import('./components/SettingsModal').then(m => ({ default: m.SettingsModal })));
+const routes = {
+  AtlasView: () => import('./components/AtlasView').then(m => ({ default: m.AtlasView })),
+  DailyChallengeView: () => import('./components/DailyChallengeView').then(m => ({ default: m.DailyChallengeView })),
+  GameFlashcardsView: () => import('./games/GameFlashcardsView').then(m => ({ default: m.GameFlashcardsView })),
+  GameHubView: () => import('./games/GameHubView').then(m => ({ default: m.GameHubView })),
+  GameQuizView: () => import('./games/GameQuizView').then(m => ({ default: m.GameQuizView })),
+  GameReferenceView: () => import('./games/GameReferenceView').then(m => ({ default: m.GameReferenceView })),
+  FlashcardsView: () => import('./components/FlashcardsView').then(m => ({ default: m.FlashcardsView })),
+  HomeView: () => import('./components/HomeView').then(m => ({ default: m.HomeView })),
+  PackMenuView: () => import('./components/PackMenuView').then(m => ({ default: m.PackMenuView })),
+  QuizView: () => import('./components/QuizView').then(m => ({ default: m.QuizView })),
+  SettingsModal: () => import('./components/SettingsModal').then(m => ({ default: m.SettingsModal })),
+};
+const AtlasView = lazy(routes.AtlasView);
+const DailyChallengeView = lazy(routes.DailyChallengeView);
+const GameFlashcardsView = lazy(routes.GameFlashcardsView);
+const GameHubView = lazy(routes.GameHubView);
+const GameQuizView = lazy(routes.GameQuizView);
+const GameReferenceView = lazy(routes.GameReferenceView);
+const FlashcardsView = lazy(routes.FlashcardsView);
+const HomeView = lazy(routes.HomeView);
+const PackMenuView = lazy(routes.PackMenuView);
+const QuizView = lazy(routes.QuizView);
+const SettingsModal = lazy(routes.SettingsModal);
 
 type Route =
   | { view: 'home' }
@@ -137,6 +151,21 @@ export function App() {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (!hydrated) return;
+    switch (route.view) {
+      case 'home':
+        return prefetchOnIdle([routes.DailyChallengeView, routes.GameHubView, routes.SettingsModal, routes.HomeView]);
+      case 'atlas':
+        return prefetchOnIdle([routes.PackMenuView, routes.AtlasView]);
+      case 'track':
+      case 'pack':
+        return prefetchOnIdle([routes.QuizView, routes.FlashcardsView, routes.AtlasView]);
+      case 'game':
+        return prefetchOnIdle([routes.GameQuizView, routes.GameFlashcardsView, routes.GameReferenceView]);
+    }
+  }, [hydrated, route.view]);
 
   const saveIfChanged = useCallback((next: PersistedData) => {
     if (submittedDataRef.current === next) return;
@@ -369,6 +398,7 @@ export function App() {
   );
 
   const { atlasMastered, atlasWeak } = useMemo(() => {
+    if (route.view !== 'home') return { atlasMastered: 0, atlasWeak: 0 };
     let atlasMastered = 0;
     let atlasWeak = 0;
     for (const c of activeCountries) {
@@ -377,7 +407,7 @@ export function App() {
       if (progress?.weakWeight) atlasWeak++;
     }
     return { atlasMastered, atlasWeak };
-  }, [activeCountries, data.countries]);
+  }, [route.view, activeCountries, data.countries]);
 
   // Games other than Atlas keep their own pack selection in memory between visits.
   const gameRoute = route.view === 'game' || route.view === 'game-play' ? route : null;
@@ -469,7 +499,7 @@ export function App() {
     document.title = pageTitle;
   }, [pageTitle]);
 
-  const resumeRoute = resume ? parseHash(resume.path) : null;
+  const resumeRoute = resume && (route.view === 'home' || route.view === 'atlas') ? parseHash(resume.path) : null;
   let playableResume = null;
   if (resumeRoute?.view === 'play' && resumeRoute.modeId !== 'atlas' &&
       getPackCountries(resumeRoute.packId, activeCountries, data.countries).length > 0) {
@@ -509,6 +539,7 @@ export function App() {
   } else if (route.view === 'daily') {
     screen = (
       <DailyChallengeView
+        progress={data}
         quizPace={data.settings.quizPace}
         daily={data.daily}
         soundEnabled={data.settings.soundEnabled}
@@ -528,6 +559,7 @@ export function App() {
       screen = (
         <GameHubView
           game={game}
+          items={gamePackItems}
           packId={gamePackId}
           progress={gameProgress}
           onBack={goBlandified}

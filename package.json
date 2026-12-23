@@ -1,13 +1,13 @@
 {
   "name": "blandified",
   "private": true,
-  "version": "2.5.0",
+  "version": "2.6.0",
   "type": "module",
   "scripts": {
-    "assets": "node scripts/generate-icons.mjs && node scripts/sync-flags.mjs",
-    "dev": "node scripts/sync-flags.mjs && vite",
+    "assets": "node scripts/generate-icons.mjs && node scripts/sync-flags.mjs && node scripts/sync-logos.mjs",
+    "dev": "node scripts/sync-flags.mjs && node scripts/sync-logos.mjs && vite",
     "typecheck": "tsc --noEmit",
-    "build": "node scripts/generate-icons.mjs && node scripts/sync-flags.mjs && tsc --noEmit && vite build",
+    "build": "node scripts/generate-icons.mjs && node scripts/sync-flags.mjs && node scripts/sync-logos.mjs && tsc --noEmit && vite build",
     "test": "vitest run",
     "verify": "node scripts/verify.mjs",
     "smoke": "node scripts/smoke-test.mjs",

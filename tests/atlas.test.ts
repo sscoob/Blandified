@@ -36,6 +36,9 @@ import type { CountryProgress, ModeBest } from '../src/types';
 
 describe('Flashcard swipe physics & thresholds', () => {
   it('suppresses tint inside +/-18px deadzone so borders never flicker near center', () => {
+    expect(getSwipeTintDirection(-90, 90)).toBeNull();
+    expect(getSwipeTintDirection(95, -125)).toBeNull();
+    expect(getSwipeTintDirection(-90, 20)).toBe('learn');
     expect(getSwipeTintDirection(0)).toBeNull();
     expect(getSwipeTintDirection(17.9)).toBeNull();
     expect(getSwipeTintDirection(-17.9)).toBeNull();

@@ -2,9 +2,9 @@ import { useMemo, useState } from 'react';
 import { BookOpen, Clock, Globe2, Grid2x2, Grid3x3, Layers, Shapes } from 'lucide-react';
 import { isItemMastered, matchesSearch } from '../engine.ts';
 import type { FaceRole, GameDef, GameItem, ReferenceProps } from '../types.ts';
-import { randomSelection, ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
+import { randomSelection, ReferenceFilterBar, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { DetailSheet, FactList } from '../ui.tsx';
-import { CAR_BRANDS, CAR_BY_ID, needsDarkTile, type CarBrand } from './data.ts';
+import { CAR_BRANDS, CAR_BY_ID, type CarBrand } from './data.ts';
 
 function car(item: GameItem): CarBrand {
   const c = CAR_BY_ID.get(item.id);
@@ -12,26 +12,19 @@ function car(item: GameItem): CarBrand {
   return c;
 }
 
-/** Logos always sit on a fixed light (or dark, for very light logos) tile so brand colors stay true in both themes. */
+function logoUrl(item: GameItem) {
+  return `${import.meta.env.BASE_URL}logos/${item.id}.svg`;
+}
+
 export function Logo({ c, role }: { c: CarBrand; role: FaceRole }) {
-  const box =
-    role === 'prompt'
-      ? 'h-44 w-44 rounded-3xl p-7 shadow-lg'
-      : role === 'card'
-        ? 'h-40 w-40 rounded-3xl p-6'
-        : role === 'choice'
-          ? 'h-full max-h-28 w-full rounded-xl p-3'
-          : 'h-11 w-11 rounded-xl p-1.5';
-  const dark = needsDarkTile(c.hex);
+  const box = role === 'prompt' ? 'size-44 rounded-3xl shadow-lg'
+    : role === 'card' ? 'size-40 rounded-3xl'
+      : role === 'choice' ? 'h-full max-h-28 max-w-full rounded-xl'
+        : 'size-11 rounded-xl';
   return (
-    <div
-      className={`flex shrink-0 items-center justify-center ${box}`}
-      style={{ background: dark ? '#18181b' : '#ffffff', border: '1px solid var(--flag-border)' }}
-    >
-      <svg viewBox="0 0 24 24" className="h-full w-full" fill={c.hex} role="img" aria-label={role === 'choice' || role === 'thumb' ? `${c.name} logo` : 'Brand logo'}>
-        <path d={c.path} />
-      </svg>
-    </div>
+    <img className={`aspect-square shrink-0 border border-[var(--flag-border)] ${box}`}
+      src={logoUrl(c)} loading={role === 'thumb' ? 'lazy' : 'eager'} decoding="async" draggable={false}
+      alt={role === 'choice' || role === 'thumb' ? `${c.name} logo` : 'Brand logo'} />
   );
 }
 
@@ -104,7 +97,7 @@ function Reference({ items, progress }: ReferenceProps) {
         {shown.map((i) => {
           const c = car(i);
           return (
-            <button key={i.id} type="button" onClick={() => setOpen(i)} className="flex items-center gap-3 px-3 py-2.5 text-left" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 64px' }}>
+            <button key={i.id} type="button" onClick={() => setOpen(i)} className="btn-press flex items-center gap-3 px-3 py-2.5 text-left active:bg-[var(--surface-active)]" style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 64px' }}>
               <Logo c={c} role="thumb" />
               <div className="min-w-0 flex-1">
                 <div className="truncate text-sm font-medium">{c.name}</div>
@@ -118,7 +111,7 @@ function Reference({ items, progress }: ReferenceProps) {
         })}
         {shown.length === 0 && (
           <div className="py-6 text-center text-sm text-[var(--text-muted)]">
-            <p>No brands match.</p>
+            <p role="status">No matching brands.</p>
             {(query || filter !== 'all') && (
               <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
                 Reset filters
@@ -131,9 +124,10 @@ function Reference({ items, progress }: ReferenceProps) {
         Logos from Simple Icons (CC0). Trademarks belong to their owners and are shown only to identify each brand.
       </p>
       {open && (
-        <DetailSheet title={open.name} onClose={() => setOpen(null)}>
+        <DetailSheet title={open.name} onClose={() => setOpen(null)}
+          progress={progress[open.id]}
+          items={shown} selected={open} onSelect={setOpen}>
           {renderDetail(open)}
-          <ReferencePager items={shown} selected={open} onSelect={setOpen} />
         </DetailSheet>
       )}
     </div>
@@ -146,11 +140,8 @@ function Cover() {
       {['bmw', 'ferrari', 'toyota', 'volkswagen'].map((id) => {
         const c = CAR_BY_ID.get(id);
         return c ? (
-          <div key={id} className="flex aspect-square items-center justify-center rounded-lg bg-white p-2" style={{ border: '1px solid var(--flag-border)' }}>
-            <svg viewBox="0 0 24 24" className="h-full w-full" fill={c.hex} aria-hidden="true">
-              <path d={c.path} />
-            </svg>
-          </div>
+          <img key={id} src={logoUrl(c)} alt="" decoding="async" draggable={false}
+            className="aspect-square w-full rounded-lg border border-[var(--flag-border)]" />
         ) : null;
       })}
     </div>
@@ -160,7 +151,7 @@ function Cover() {
 export const carsGame: GameDef = {
   id: 'cars',
   title: 'Car Logos',
-  tagline: 'Car, truck and motorbike brands and where they come from',
+  tagline: 'Vehicle brands and origins',
   noun: 'brand',
   nounPlural: 'brands',
   items: CAR_BRANDS,
@@ -180,6 +171,7 @@ export const carsGame: GameDef = {
     { kind: 'flashcards', id: 'flashcards', title: 'Flashcards', subtitle: 'Flip and learn', icon: Layers, front: 'logo' },
     { kind: 'reference', id: 'reference', title: 'All Brands', subtitle: 'Browse with facts', icon: BookOpen },
   ],
+  preloadUrl: logoUrl,
   faceText,
   renderFace,
   renderDetail,

@@ -4,7 +4,7 @@ import { DetailSheet } from '../games/ui';
 import { isCountryMastered } from '../lib/packs';
 import { normalizeSearch } from '../lib/quiz';
 import type { Country, CountryProgress } from '../types';
-import { randomSelection, ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from './ReferenceSearch';
+import { randomSelection, ReferenceFilterBar, ReferenceSearch, type ReferenceFilter } from './ReferenceSearch';
 import { Flag } from './Flag';
 import { MapView } from './MapView';
 
@@ -118,7 +118,7 @@ export function AtlasView({
         <div className="surface-static divide-y divide-[var(--border)] overflow-hidden rounded-2xl">
           {filtered.length === 0 ? (
             <div className="p-8 text-center text-xs text-[var(--text-muted)]">
-              No matching countries.
+              <p role="status">No matching countries.</p>
               {(query || filter !== 'all') && (
                 <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto block min-h-11 px-3 text-sm text-[var(--accent-strong)]">
                   Reset filters
@@ -159,17 +159,15 @@ export function AtlasView({
                       <span
                         className={`text-xs font-medium ${
                           acc >= 80
-                            ? 'text-[var(--success)]'
+                            ? 'text-[var(--success-text)]'
                             : acc >= 50
                               ? 'text-[var(--text-muted)]'
-                              : 'text-[var(--error)]'
+                              : 'text-[var(--error-text)]'
                         }`}
                       >
                         {acc}%
                       </span>
                     ) : (
-                      // Unseen: use text-muted so it passes AA contrast in Light Mode
-                      // (--text-dim is #71717a on --surface ≈ 2.6:1 — fails WCAG AA)
                       <span className="text-[11px] text-[var(--text-muted)]">—</span>
                     )}
                   </div>
@@ -182,7 +180,9 @@ export function AtlasView({
 
       {/* Country Detail Bottom Sheet */}
       {selected && (
-        <DetailSheet title={selected.name} onClose={() => setSelected(null)}>
+        <DetailSheet title={selected.name} onClose={() => setSelected(null)}
+          progress={selectedProgress}
+          items={filtered} selected={selected} onSelect={setSelected}>
           <div className="flex flex-col gap-4 pb-4">
             <div className="flex items-center gap-3.5">
               <Flag
@@ -235,7 +235,6 @@ export function AtlasView({
               </div>
             </div>
           </div>
-          <ReferencePager items={filtered} selected={selected} onSelect={setSelected} />
         </DetailSheet>
       )}
     </div>

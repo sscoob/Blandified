@@ -1,3 +1,4 @@
+import * as icons from 'simple-icons';
 import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -10,6 +11,7 @@ import {
   getGamePackStats,
   getPackItems,
   isItemMastered,
+  masteryLabel,
 } from '../src/games/engine.ts';
 import { MONUMENTS } from '../src/games/monuments/index.tsx';
 import { GAMES } from '../src/games/registry.ts';
@@ -73,12 +75,22 @@ describe('monuments and car data', () => {
     }
   });
 
+  it('reflects live mastery when a weak item is relearned', () => {
+    expect(masteryLabel(undefined)).toBe('Unseen');
+    const correct = applyItemResult(undefined, true);
+    expect(masteryLabel(correct)).toBe('Mastered');
+    const missed = applyItemResult(correct, false);
+    expect(masteryLabel(missed)).toBe('Weak spot');
+    expect(masteryLabel({ ...missed, weakWeight: 0 })).toBe('Mastered');
+  });
+
   it('has unique car brands with logo paths', () => {
     expect(new Set(CAR_BRANDS.map((c) => c.id)).size).toBe(CAR_BRANDS.length);
     expect(CAR_BRANDS.length).toBeGreaterThanOrEqual(50);
     for (const c of CAR_BRANDS) {
-      expect(c.path.length).toBeGreaterThan(20);
-      expect(c.hex).toMatch(/^#[0-9A-F]{6}$/i);
+      const icon = icons[c.icon];
+      expect(icon.path.length).toBeGreaterThan(20);
+      expect('#' + icon.hex).toMatch(/^#[0-9A-F]{6}$/i);
     }
     expect(needsDarkTile('#F7FF14')).toBe(true); // Opel yellow
     expect(needsDarkTile('#0066B1')).toBe(false); // BMW blue

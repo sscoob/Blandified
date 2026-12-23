@@ -1,8 +1,9 @@
+import { prefetchOnIdle } from '../src/lib/prefetch';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { restoreRating } from '../src/lib/flashcardUndo';
 import { feedbackDelay } from '../src/lib/useQuizTiming';
 import { generateDaily } from '../src/lib/daily';
-import { completeDaily, currentStreak, localDateKey } from '../src/lib/dailyProgress';
+import { completeDaily, currentStreak, dailyWeek, localDateKey } from '../src/lib/dailyProgress';
 import { GAMES } from '../src/games/registry';
 import { SOVEREIGN_COUNTRIES } from '../src/data/countries';
 import { getProjectedRegionData } from '../src/lib/mapData';
@@ -333,4 +334,41 @@ describe('Performance guardrails', () => {
     expect(written.length).toBeLessThanOrEqual(2);
     expect((written.at(-1) as { settings: { theme: string } }).settings.theme).toBe('light');
   });
+});
+
+it('shows the last seven local dates, including gaps, leap day and an unplayed today', () => {
+  const history = completeDaily(completeDaily(undefined, '2024-02-25', 5), '2024-02-29', 7);
+  const week = dailyWeek(history, '2024-03-02');
+  expect(week.map(day => day.date)).toEqual([
+    '2024-02-25', '2024-02-26', '2024-02-27', '2024-02-28', '2024-02-29', '2024-03-01', '2024-03-02',
+  ]);
+  expect(week.map(day => day.completed)).toEqual([true, false, false, false, true, false, false]);
+  expect(dailyWeek(undefined, '2025-01-01').some(day => day.completed)).toBe(false);
+  expect(dailyWeek(completeDaily(history, '2024-03-02', 10), '2024-03-02').at(-1)?.completed).toBe(true);
+});
+
+it('warms one chunk at a time and cancels remaining idle work on navigation', async () => {
+  const idle: Array<() => void> = [];
+  const cancelIdleCallback = vi.fn();
+  vi.stubGlobal('window', { requestIdleCallback: (fn: () => void) => idle.push(fn), cancelIdleCallback });
+  const next = vi.fn(async () => {});
+  const stop = prefetchOnIdle([async () => { throw new Error('unavailable'); }, next]);
+  expect(idle).toHaveLength(1);
+  idle[0]?.();
+  await Promise.resolve();
+  expect(idle).toHaveLength(2);
+  stop();
+  expect(cancelIdleCallback).toHaveBeenCalledWith(2);
+  idle[1]?.();
+  expect(next).not.toHaveBeenCalled();
+});
+
+it('uses the timeout fallback where idle callbacks are unavailable', async () => {
+  const load = vi.fn(async () => {});
+  const setTimeout = vi.fn();
+  vi.stubGlobal('window', { setTimeout });
+  prefetchOnIdle([load]);
+  expect(load).not.toHaveBeenCalled();
+  setTimeout.mock.calls[0]?.[0]();
+  expect(load).toHaveBeenCalledOnce();
 });

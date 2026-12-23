@@ -56,7 +56,11 @@ async function playDaily(practice) {
   if (games.size !== 4 || !summary?.innerText.includes(practice ? '10/10' : '5/10') || !summary.querySelector('[data-share-result]')) {
     throw new Error('Daily summary missing or incorrect');
   }
+  if (summary.querySelector('[data-quiz-result]').textContent.includes('?')) throw new Error('Corrupted Daily subtitle');
   if (!summary.innerText.includes('Best streak') || summary.scrollHeight > innerHeight) throw new Error('Daily streak or summary overflow');
+  if (!summary.querySelector('[data-quiz-result] .accuracy-ring') || (practice && !summary.querySelector('.animate-star-pop'))) {
+    throw new Error('Missing Daily accuracy ring or perfect score star');
+  }
   const daily = read().daily;
   if (daily?.streak !== 1 || daily.completedDates.length !== 1 || daily.today?.score !== 5) throw new Error('Daily score or streak changed');
   if (!practice) {
@@ -73,6 +77,9 @@ async function playDaily(practice) {
     misses[0].click();
     await wait(100);
     const dialog = document.querySelector('[role="dialog"]');
+    if (!dialog?.querySelector('[data-mastery="Weak spot"]') || dialog.querySelector('nav [role=status]')?.textContent !== '1 / 5') {
+      throw new Error('Daily detail missing live mastery or pager');
+    }
     const first = dialog?.ariaLabel;
     if (!first || !misses[0].textContent.includes(first)) throw new Error('Wrong daily detail');
     button('Next').click();
@@ -85,6 +92,17 @@ async function playDaily(practice) {
 }
 
 export async function smokeDaily(cdp, captureShot, sleep) {
+  const checkWeek = async (done) => {
+    const ok = await cdp.eval(`(() => {
+      const card = document.querySelector('[data-daily-card]');
+      const days = [...card.querySelectorAll('[data-day]')];
+      return days.length === 7 && new Set(days.map(day => day.dataset.day)).size === 7 &&
+        days.every(day => day.offsetHeight > 0 && day.offsetTop === days[0].offsetTop) &&
+        days.at(-1).dataset.filled === '${done}' && card.dataset.completed === '${done}' && card.scrollWidth <= card.clientWidth;
+    })()`);
+    if (!ok) throw new Error('Daily week strip is missing, clipped or stale');
+  };
+  await checkWeek(false);
   await cdp.eval(`document.querySelector('[data-daily-card]').click()`);
   await sleep(550);
   if (!(await cdp.eval(`location.hash === '#/daily' && !!document.querySelector('[data-daily-quiz]')`))) {
@@ -116,6 +134,7 @@ export async function smokeDaily(cdp, captureShot, sleep) {
   if (await cdp.eval("[...document.querySelectorAll('[data-game-card] h2')].some(h => h.scrollWidth > h.clientWidth)")) {
     throw new Error('Weak counts clipped a game title');
   }
+  await checkWeek(true);
   await captureShot('daily-completed.png');
   await cdp.eval("[...document.querySelectorAll('button')].find(b => b.textContent.includes('Weak Spots (')).click()");
   await sleep(450);

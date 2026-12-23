@@ -28,12 +28,12 @@ const GAME_ROUTES = Object.entries(GAME_MODES).flatMap(([game, modes]) => [
 ]);
 
 function findBrowser() {
-  const candidates = [
-    'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe',
-    'C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe',
-    'C:\\Program Files\\Microsoft\\Edge\\Application\\msedge.exe',
-    'C:\\Program Files\\BraveSoftware\\Brave-Browser\\Application\\brave.exe',
-  ];
+  const candidates = [process.env.ProgramFiles, process.env['ProgramFiles(x86)'], process.env.LOCALAPPDATA]
+    .filter(Boolean).flatMap(root => [
+      path.join(root, 'Google/Chrome/Application/chrome.exe'),
+      path.join(root, 'Microsoft/Edge/Application/msedge.exe'),
+      path.join(root, 'BraveSoftware/Brave-Browser/Application/brave.exe'),
+    ]);
   for (const p of candidates) {
     if (fs.existsSync(p)) return p;
   }
@@ -95,7 +95,7 @@ class CdpClient {
     return res.result?.value;
   }
 
-  async drag(x1, y1, x2, y2, steps = 8, stepDelayMs = 16) {
+  async drag(x1, y1, x2, y2, steps = 8, stepDelayMs = 16, duringDrag) {
     await this.send('Input.dispatchMouseEvent', {
       type: 'mousePressed',
       x: x1,
@@ -113,6 +113,7 @@ class CdpClient {
       });
       await sleep(stepDelayMs);
     }
+    if (duringDrag) await duringDrag();
     await this.send('Input.dispatchMouseEvent', {
       type: 'mouseReleased',
       x: x2,
@@ -223,6 +224,7 @@ try {
     { name: '4 Countries Quiz', hash: '#/play/level-1/four-countries', zeroScroll: true },
     { name: '4 Flags Quiz', hash: '#/play/level-1/four-flags', zeroScroll: true },
     { name: 'Six Choices Quiz', hash: '#/play/europe/six-choices', zeroScroll: true },
+    { name: 'Blitz Flags', hash: '#/play/level-1/blitz-flags', zeroScroll: true },
     { name: '1 Min Blitz', hash: '#/play/level-1/blitz-countries', zeroScroll: true },
     { name: 'Map Identify', hash: '#/play/europe/map-identify', zeroScroll: true },
     { name: 'Locate on Map', hash: '#/play/europe/map-locate', zeroScroll: true },
@@ -272,7 +274,7 @@ try {
       const imgs = [...document.querySelectorAll('img')];
       const brokenImgs = imgs.filter(img => img.complete && img.naturalWidth === 0).map(i => i.src);
       const overflowX = document.documentElement.scrollWidth > window.innerWidth + 1;
-      const scrollY = document.documentElement.scrollHeight;
+      const scrollY = Math.max(document.documentElement.scrollHeight, document.querySelector('.app-viewport')?.scrollHeight ?? 0);
       const svgs = document.querySelectorAll('svg').length;
       const microPins = document.querySelectorAll('[data-microstate-pin]').length;
       const invalidPaths = [...document.querySelectorAll('svg path[d]')].filter(path => /NaN|Infinity/.test(path.getAttribute('d'))).length;
@@ -287,7 +289,7 @@ try {
     if (metrics.overflowX) {
       throw new Error(`Route "${r.name}" has horizontal overflow on 390px iPhone viewport`);
     }
-    if (r.zeroScroll && metrics.scrollY > metrics.innerHeight + 2) {
+    if (r.zeroScroll && metrics.scrollY > metrics.innerHeight) {
       throw new Error(
         `Route "${r.name}" exceeded zero-scroll 100dvh (${metrics.scrollY}px > ${metrics.innerHeight}px)`,
       );
@@ -492,6 +494,8 @@ try {
     return header?.textContent.includes('Session Summary') && getComputedStyle(header).position === 'sticky';
   })()`);
   if (!summaryHeader) throw new Error('Expected sticky Session Summary header');
+  await sleep(650);
+  await captureShot('atlas-summary.png');
   const sharedText = await cdp.eval(`(async () => {
     let text = '';
     Object.defineProperty(navigator, 'share', { configurable: true, value: undefined });
@@ -567,7 +571,13 @@ try {
   if (!stillCard1) throw new Error('Short slow flashcard drag should snap back, not commit');
 
   // 3) Full right drag (> 85px) smoothly commits and advances cleanly unflipped to card 2/14
-  await cdp.drag(cardRect.cx, cardRect.cy, cardRect.cx + 125, cardRect.cy, 6, 12);
+  await cdp.drag(cardRect.cx, cardRect.cy, cardRect.cx + 125, cardRect.cy, 6, 12, async () => {
+    await sleep(60);
+    if (!await cdp.eval(`document.querySelector('[data-swipe="know"] [data-hint="know"]')?.offsetHeight > 0`)) {
+      throw new Error('Atlas right swipe did not show Know it');
+    }
+    await captureShot('atlas-swipe.png');
+  });
   await sleep(360);
   const swipedToCard2 = await cdp.eval(`
     document.querySelector('header').textContent.includes('2/14') &&
@@ -744,6 +754,10 @@ try {
     return row ? { checked: row.getAttribute('aria-checked'), count: rows.length } : null;
   })()`);
   if (!hapticsRow) throw new Error('Haptics toggle missing from Settings');
+  if (!await cdp.eval(`[...document.querySelectorAll('[role=dialog] section.surface-static h3')].map(h => h.textContent.trim()).join('|') === 'Appearance & Study|Backup & Sync|Danger Zone'`)) {
+    throw new Error('Missing grouped settings');
+  }
+  await captureShot('settings-dark.png');
   const focusWrapped = await cdp.eval(`(() => {
     const close = document.querySelector('button[aria-label="Close Settings"]');
     if (document.activeElement !== close) return false;
@@ -826,6 +840,10 @@ try {
     check(cell, 'no cell for ' + name);
     const r = cell.getBoundingClientRect();
     check(r.width >= 16 && r.right <= innerWidth, 'cells too small or off-screen: ' + r.width);
+    check([...cells].filter(b => b.disabled).every(b => {
+      const style = getComputedStyle(b);
+      return style.opacity === '0.4' && parseFloat(style.borderWidth) > 0;
+    }), 'Non-pack elements need a 40% opacity border');
     const heights = [...cells].map(b => b.getBoundingClientRect().height);
     check(Math.min(...heights) >= 16 && Math.max(...heights) - Math.min(...heights) < 1.5, 'periodic table rows collapsed or uneven: ' + Math.min(...heights) + '..' + Math.max(...heights));
     cell.click();
@@ -970,6 +988,24 @@ try {
   await smokeFlashcards(cdp, navigate, captureShot);
   await checkQuizComfort(cdp, navigate);
   await checkReferenceTools(cdp, navigate);
+  await navigate('#/g/elements/all/reference');
+  await cdp.eval(`(() => {
+    const category = document.querySelector('[aria-label="Element category"]');
+    category.value = 'noble-gas';
+    category.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await sleep(250);
+  await captureShot('elements-category-light.png');
+  await cdp.eval(`document.querySelector('main li button').click()`);
+  await sleep(400);
+  await captureShot('elements-detail-light.png');
+  await navigate('#/g/elements/all');
+  if (await cdp.eval(`[...document.querySelectorAll('[data-mode]')].some(el => el.getBoundingClientRect().bottom > innerHeight)`)) {
+    throw new Error('Elements mode labels fell below the phone viewport');
+  }
+  await captureShot('elements-hub-light.png');
+  await navigate('#/pack/level-1');
+  await captureShot('pack-light.png');
 
   await navigate('#/play/all/atlas');
   await cdp.eval('scrollTo(0, 500)');
@@ -995,6 +1031,9 @@ try {
   await sleep(1200);
   if (!(await cdp.eval("document.body.innerText.includes('Up to date')"))) throw new Error('Update check failed');
   await captureShot('settings-fast.png');
+  await cdp.eval(`document.querySelector('[role=dialog] section:last-of-type').scrollIntoView({block:'end'})`);
+  await sleep(180);
+  await captureShot('settings-backup-light.png');
   await cdp.eval(`document.querySelector('[aria-label="Close Settings"]').click()`);
   if (!(await cdp.eval('Boolean(navigator.serviceWorker.controller)'))) {
     throw new Error('Service worker did not take control before offline reload');
@@ -1028,12 +1067,22 @@ try {
     ['#/play/all/four-countries', '[data-choice-code]'],
     ['#/play/all/flashcards', '.flashcard-inner'],
     ['#/play/all/atlas', 'input[type=search]'],
+    ['#/g/cars/all/names', '[data-choice]'],
     ['#/g/cars/all/flashcards', '[data-game-flashcards]'],
     ['#/g/cars/all/reference', '[data-game-reference]'],
     ['#/', '[data-blandified-home]'],
   ]) {
     await navigate(route);
     if (!(await cdp.eval(`!!document.querySelector('${selector}')`))) throw new Error('Offline route failed ' + route);
+    if (route.includes('/cars/')) {
+      const ok = await cdp.eval(`(async () => {
+        const logos = [...document.querySelectorAll('img[src*="/logos/"]')];
+        if (!logos.length || (location.hash.endsWith('/reference') && logos.some(i => i.loading !== 'lazy' || i.decoding !== 'async'))) return false;
+        await logos[0].decode();
+        return logos[0].naturalWidth > 0;
+      })()`);
+      if (!ok) throw new Error('Missing offline logo or lazy thumbnail on ' + route);
+    }
   }
   await settings();
   if (!(await cdp.eval(`document.querySelector('[aria-label="Quiz pace"]').value === 'fast' &&
@@ -1048,6 +1097,9 @@ try {
   console.log('SMOKE PASS: Lazy offline routes, scroll to top, pace persistence and manual update status');
 
   // Zero console errors, zero uncaught exceptions, zero HTTP >= 400
+  const external = cdp.events.filter(e => e.method === 'Network.requestWillBeSent' &&
+    /^https?:/.test(e.params.request.url) && !e.params.request.url.startsWith(BASE_URL));
+  if (external.length) throw new Error('Unexpected network requests: ' + external.map(e => e.params.request.url).join(', '));
   const pageErrors = cdp.events.filter((e) => e.method === 'Runtime.exceptionThrown');
   const consoleErrors = cdp.events.filter(
     (e) => e.method === 'Runtime.consoleAPICalled' && e.params?.type === 'error',

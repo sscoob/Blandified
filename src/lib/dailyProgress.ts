@@ -20,6 +20,16 @@ export function currentStreak(progress: DailyProgress | undefined, date: string)
   return gap === 0 || gap === DAY ? progress.streak : 0;
 }
 
+// Use calendar labels, not 24-hour offsets from the user's local clock.
+export function dailyWeek(progress: DailyProgress | undefined, today: string) {
+  const dates = new Set(progress?.completedDates);
+  const end = Date.parse(today);
+  return Array.from({ length: 7 }, (_, i) => {
+    const date = new Date(end - (6 - i) * DAY).toISOString().slice(0, 10);
+    return { date, completed: dates.has(date) };
+  });
+}
+
 // Rebuild counters from sorted unique dates, including when restoring a backup.
 export function dailyProgress(completedDates: string[], lastCompletedDate: string, score?: number): DailyProgress {
   let streak = 0;

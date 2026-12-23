@@ -1,4 +1,6 @@
-import { Undo2 } from 'lucide-react';
+import type { RefObject } from 'react';
+import { getSwipeTintDirection, getSwipeTintStrength } from '../lib/gestures';
+import { ArrowLeft, ArrowRight, Undo2 } from 'lucide-react';
 
 export function UndoRating({ enabled, onUndo }: { enabled: boolean; onUndo: () => void }) {
   return (
@@ -24,6 +26,22 @@ export function FlashcardProgress({ reviewed, total }: { reviewed: number; total
         className="h-full w-full origin-left rounded-full bg-[var(--accent)] motion-safe:transition-transform motion-safe:duration-300"
         style={{ transform: `scaleX(${total > 0 ? reviewed / total : 0})` }}
       />
+    </div>
+  );
+}
+
+export function paintSwipeHint(el: HTMLDivElement | null, dx: number, dy: number) {
+  if (!el) return;
+  const direction = getSwipeTintDirection(dx, dy);
+  el.dataset.swipe = direction ?? '';
+  el.style.opacity = direction ? String(Math.min(1, 0.55 + getSwipeTintStrength(dx))) : '0';
+}
+
+export function SwipeHint({ ref }: { ref: RefObject<HTMLDivElement | null> }) {
+  return (
+    <div ref={ref} aria-hidden data-swipe="" className="swipe-hint pointer-events-none absolute inset-0 z-10 rounded-3xl opacity-0">
+      <span data-hint="learn"><ArrowLeft className="size-4" /> Still learning</span>
+      <span data-hint="know">Know it <ArrowRight className="size-4" /></span>
     </div>
   );
 }

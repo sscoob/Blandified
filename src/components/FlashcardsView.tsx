@@ -9,13 +9,13 @@ import {
   X,
 } from 'lucide-react';
 import { flagUrl } from '../data/countries';
-import { evaluateSwipeRelease, getSwipeTintDirection, getSwipeTintStrength, isTapGesture } from '../lib/gestures';
+import { evaluateSwipeRelease, isTapGesture } from '../lib/gestures';
 import { buildPrioritizedQueue } from '../lib/quiz';
 import { haptic, playSound } from '../lib/sound';
 import type { Country, CountryProgress } from '../types';
 import { Flag } from './Flag';
 import type { RatingSnapshot } from '../lib/flashcardUndo';
-import { FlashcardProgress, UndoRating } from './FlashcardProgress';
+import { FlashcardProgress, paintSwipeHint, SwipeHint, UndoRating } from './FlashcardProgress';
 import { MapView } from './MapView';
 
 interface FlashcardsViewProps {
@@ -65,9 +65,7 @@ export function FlashcardsView({
   const [reviewCards, setReviewCards] = useState<Country[]>([]);
   const cardRef = useRef<HTMLDivElement>(null);
   const motionRef = useRef<HTMLDivElement>(null);
-  const tintRef = useRef<HTMLDivElement>(null);
-  const knowBadgeRef = useRef<HTMLSpanElement>(null);
-  const learnBadgeRef = useRef<HTMLSpanElement>(null);
+  const hintRef = useRef<HTMLDivElement>(null);
   // A populated drag ref means this pointer owns the card until release or cancellation.
   const dragRef = useRef<CardDrag | null>(null);
   const frameRef = useRef<number | null>(null);
@@ -94,18 +92,9 @@ export function FlashcardsView({
 
   const paintCard = (dx: number, dy: number) => {
     const rotation = Math.max(-22, Math.min(22, dx * 0.045));
-    const direction = getSwipeTintDirection(dx);
-    const strength = getSwipeTintStrength(dx);
-    const tone = direction === 'know' ? 'var(--success)' : 'var(--error)';
     const motion = motionRef.current;
-    const tint = tintRef.current;
-    if (motion) motion.style.transform = `translate3d(${dx}px, ${dy}px, 0) rotate(${rotation}deg)`;
-    if (tint) {
-      if (direction) tint.style.color = tone;
-      tint.style.opacity = String(strength);
-    }
-    if (knowBadgeRef.current) knowBadgeRef.current.style.opacity = direction === 'know' ? String(strength) : '0';
-    if (learnBadgeRef.current) learnBadgeRef.current.style.opacity = direction === 'learn' ? String(strength) : '0';
+    if (motion) motion.style.transform = `translate3d(${dx}px, ${dy * 0.25}px, 0) rotate(${rotation}deg)`;
+    paintSwipeHint(hintRef.current, dx, dy);
   };
 
   const stopDrag = () => {
@@ -127,10 +116,6 @@ export function FlashcardsView({
 
   const setReleaseTransition = (duration: number) => {
     if (motionRef.current) motionRef.current.style.transition = duration ? `transform ${duration}ms ${RELEASE_EASING}` : 'none';
-    const fade = duration ? `opacity ${duration}ms ${RELEASE_EASING}` : 'none';
-    if (tintRef.current) tintRef.current.style.transition = fade;
-    if (knowBadgeRef.current) knowBadgeRef.current.style.transition = fade;
-    if (learnBadgeRef.current) learnBadgeRef.current.style.transition = fade;
   };
 
   const resetMotion = () => {
@@ -231,7 +216,7 @@ export function FlashcardsView({
     if (frameRef.current !== null) return;
     frameRef.current = window.requestAnimationFrame(() => {
       frameRef.current = null;
-      paintCard(drag.currentX - drag.startX, (drag.currentY - drag.startY) * 0.25);
+      paintCard(drag.currentX - drag.startX, drag.currentY - drag.startY);
     });
   };
 
@@ -483,7 +468,7 @@ export function FlashcardsView({
               }
             }}
             className="flashcard-enter relative h-full max-h-[500px] w-full select-none"
-            style={{ touchAction: 'pinch-zoom' }}
+            style={{ touchAction: 'none' }}
           >
             <div ref={motionRef} className="flashcard-scene relative h-full w-full" style={{ transition: 'none' }}>
               <div key={frontMode} className={`flashcard-inner relative h-full w-full ${flipped ? 'is-flipped' : ''}`}>
@@ -540,15 +525,7 @@ export function FlashcardsView({
                   )}
                 </div>
               </div>
-              <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-                <div ref={tintRef} className="absolute inset-0 rounded-3xl border-2 border-current bg-[color-mix(in_srgb,currentColor_12%,transparent)] opacity-0" />
-                <span ref={learnBadgeRef} className="absolute left-4 top-4 rounded-full border border-[var(--error)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--error-text)] opacity-0">
-                  Still learning
-                </span>
-                <span ref={knowBadgeRef} className="absolute right-4 top-4 rounded-full border border-[var(--success)] bg-[var(--surface)] px-2.5 py-1 text-xs font-semibold text-[var(--success-text)] opacity-0">
-                  Know it
-                </span>
-              </div>
+              <SwipeHint ref={hintRef} />
             </div>
           </div>
         </main>

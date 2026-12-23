@@ -6,16 +6,17 @@
   --surface-active: #1c1c22;
   --surface-subtle: #101014;
   --border: rgba(255, 255, 255, 0.08);
-  --border-card: rgba(255, 255, 255, 0.09);
+  --border-card: rgba(255, 255, 255, 0.12);
   --border-strong: rgba(255, 255, 255, 0.14);
   --flag-border: rgba(255, 255, 255, 0.12);
   --sheen: rgba(255, 255, 255, 0.05);
   --text: #fafafa;
   --text-muted: #a1a1aa;
-  --text-dim: #71717a;
+  --text-dim: #90909b;
+  --star-text: #fbc164;
   --accent: #6366f1;
   --accent-soft: rgba(99, 102, 241, 0.14);
-  --accent-strong: #818cf8;
+  --accent-strong: #a5adff;
   --success: #22c55e;
   --success-soft: rgba(34, 197, 94, 0.18);
   --success-text: #dcfce7;
@@ -48,14 +49,15 @@ html.light {
   --surface-active: #f1f1f5;
   --surface-subtle: #f3f3f7;
   --border: rgba(9, 9, 11, 0.08);
-  --border-card: rgba(9, 9, 11, 0.1);
+  --border-card: rgba(9, 9, 11, 0.13);
   --border-strong: rgba(9, 9, 11, 0.16);
   --flag-border: rgba(9, 9, 11, 0.14);
   --sheen: rgba(255, 255, 255, 0.72);
   --text: #09090b;
   --text-muted: #52525b;
-  --text-dim: #71717a;
-  --accent: #4f46e5;
+  --text-dim: #63636d;
+  --star-text: #854500;
+  --accent: #6366f1;
   --accent-soft: rgba(79, 70, 229, 0.11);
   --accent-strong: #4338ca;
   --success: #16a34a;
@@ -136,6 +138,7 @@ a:focus:not(:focus-visible),
 button:focus-visible,
 a:focus-visible,
 [role="button"]:focus-visible,
+select:focus-visible,
 input:focus-visible {
   outline: 2px solid var(--accent-strong);
   outline-offset: 2px;
@@ -198,7 +201,7 @@ html[data-header-position="lower"] .sticky-header {
 }
 
 .weak-spots-banner:active {
-  transform: scale(0.98);
+  transform: scale(0.985);
 }
 
 .app-viewport {
@@ -222,8 +225,9 @@ html[data-header-position="lower"] .sticky-header {
   }
 }
 
-.surface-card:active {
-  transform: scale(0.975);
+.surface-card:active:not(:disabled) {
+  transform: scale(0.985);
+  border-color: var(--border-strong);
   background-color: var(--surface-active);
 }
 
@@ -231,6 +235,33 @@ html[data-header-position="lower"] .sticky-header {
   background-color: var(--surface);
   border: 1px solid var(--border-card);
   box-shadow: inset 0 1px 0 0 var(--sheen);
+}
+
+/* Keep the indigo hue while giving small white button labels enough contrast. */
+.bg-\[var\(--accent\)\].text-white {
+  background-color: color-mix(in srgb, var(--accent) 90%, black);
+}
+
+.daily-card {
+  --daily-tone: var(--accent);
+  border-color: color-mix(in srgb, var(--daily-tone) 48%, var(--border-card));
+  background-image: linear-gradient(110deg, color-mix(in srgb, var(--daily-tone) 13%, transparent), transparent);
+}
+
+.daily-card[data-completed="true"] {
+  --daily-tone: var(--success);
+}
+
+.daily-card [data-day] {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--border-strong);
+}
+.daily-card [data-filled="true"] { background: var(--daily-tone); }
+.daily-card [data-day]:last-child {
+  outline: 1.5px solid var(--daily-tone);
+  outline-offset: 2px;
 }
 
 .answer-card-sheen {
@@ -271,7 +302,7 @@ html.light .flag-stage-vignette {
 }
 
 .btn-press:active:not(:disabled) {
-  transform: scale(0.975);
+  transform: scale(0.985);
 }
 
 /* =========================================================================
@@ -306,7 +337,7 @@ html.light .flag-stage-vignette {
 }
 
 .stagger-item {
-  animation: staggerIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: staggerIn 240ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
   animation-delay: calc(var(--stagger-i, 0) * 24ms);
 }
 
@@ -356,7 +387,7 @@ html.light .flag-stage-vignette {
 }
 
 .animate-badge-pop {
-  animation: badgePop 180ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: badgePop 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 @keyframes pillIn {
@@ -417,6 +448,18 @@ html.light .flag-stage-vignette {
   animation: modalPop 200ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes drawAccuracy {
+  from { stroke-dashoffset: 100; }
+}
+
+.accuracy-ring {
+  animation: drawAccuracy 600ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+button.answer-card-sheen:active:enabled {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
 @keyframes starPop {
   0% {
     opacity: 0;
@@ -433,8 +476,30 @@ html.light .flag-stage-vignette {
 }
 
 .animate-star-pop {
-  animation: starPop 380ms cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  animation: starPop 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
+
+.swipe-hint {
+  --tone: var(--error);
+  border: 2px solid var(--tone);
+  background: color-mix(in srgb, var(--tone) 12%, transparent);
+}
+.swipe-hint[data-swipe="know"] { --tone: var(--success); }
+.swipe-hint span {
+  display: none;
+  position: absolute;
+  top: 14px;
+  align-items: center;
+  gap: 6px;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 14px;
+  font-weight: 650;
+  background: var(--surface);
+  border: 2px solid var(--tone);
+}
+[data-swipe="learn"] [data-hint="learn"] { display: flex; right: 14px; }
+[data-swipe="know"] [data-hint="know"] { display: flex; left: 14px; }
 
 /* iOS-safe hardware-accelerated 3D flashcard flip */
 .flashcard-scene {
@@ -576,6 +641,10 @@ html.light .flag-stage-vignette {
     animation: none !important;
     transition: none !important;
     scroll-behavior: auto !important;
+  }
+  .surface-card:active, .btn-press:active, .weak-spots-banner:active {
+    transform: none !important;
+    scale: none !important;
   }
   .microstate-pulse { opacity: 0.55; }
 }

@@ -112,7 +112,7 @@ export function ReferenceFilterBar({
   counts?: Partial<Record<ReferenceFilter, number>>;
 }) {
   return (
-    <div className="flex gap-1.5 overflow-x-auto pb-0.5" style={{ scrollbarWidth: 'none' }}>
+    <div className="flex gap-1.5 overflow-x-auto pb-0.5 [&_button:focus-visible]:outline-offset-[-3px]" style={{ scrollbarWidth: 'none' }}>
       {FILTER_TABS.map(([id, label]) => {
         const count = counts?.[id];
         return (
@@ -121,7 +121,7 @@ export function ReferenceFilterBar({
             type="button"
             aria-pressed={value === id}
             onClick={() => onChange(id)}
-            className={`btn-press min-h-11 shrink-0 rounded-full px-3.5 py-1 text-xs font-medium tabular-nums ${
+            className={`btn-press min-h-11 shrink-0 rounded-full px-3 py-1 text-xs font-medium tabular-nums ${
               value === id
                 ? 'bg-[var(--accent)] text-white'
                 : 'bg-[var(--surface)] text-[var(--text)]'
@@ -143,17 +143,29 @@ export function ReferencePager<T>({ items, selected, onSelect }: {
   onSelect: (item: T) => void;
 }) {
   const index = items.indexOf(selected);
-  if (items.length < 2 || index < 0) return null;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (index < 0 || event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest('input, textarea, select, [contenteditable]')) return;
+      if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+      event.preventDefault();
+      const target = items[index + (event.key === 'ArrowLeft' ? -1 : 1)];
+      if (target !== undefined) onSelect(target);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [items, index, onSelect]);
+  if (index < 0) return null;
   const previous = items[index - 1];
   const next = items[index + 1];
   const buttonClass = 'btn-press flex min-h-11 items-center gap-1 rounded-xl px-2 text-sm font-medium text-[var(--accent-strong)] disabled:opacity-35';
   return (
-    <nav aria-label="Browse results" className="mt-3 flex items-center justify-between border-t border-[var(--border)] pt-1">
-      <button type="button" disabled={!previous} className={buttonClass} onClick={() => previous && onSelect(previous)}>
+    <nav aria-label="Browse results" className="mt-3 grid shrink-0 grid-cols-[1fr_auto_1fr] items-center border-t border-[var(--border)] pt-2">
+      <button type="button" disabled={!previous} className={buttonClass + ' justify-self-start'} onClick={() => previous && onSelect(previous)}>
         <ChevronLeft className="size-4" aria-hidden="true" /> Previous
       </button>
-      <span className="text-xs tabular-nums text-[var(--text-muted)]" role="status">{index + 1} of {items.length}</span>
-      <button type="button" disabled={!next} className={buttonClass} onClick={() => next && onSelect(next)}>
+      <span className="text-xs tabular-nums text-[var(--text-muted)]" role="status">{index + 1} / {items.length}</span>
+      <button type="button" disabled={!next} className={buttonClass + ' justify-self-end'} onClick={() => next && onSelect(next)}>
         Next <ChevronRight className="size-4" aria-hidden="true" />
       </button>
     </nav>

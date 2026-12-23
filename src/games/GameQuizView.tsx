@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, Flame, Heart, RotateCcw, Settings, Sparkles, Star, Timer, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Flame, Heart, RotateCcw, Settings, Sparkles, Timer, X } from 'lucide-react';
 import type { AppSettings } from '../types';
-import { ReferencePager } from '../components/ReferenceSearch';
+import { Feedback, QuizResult } from '../components/QuizResult';
 import { evaluateStarEarned, getStarRequirementHint } from '../lib/packs.ts';
 import { haptic, playSound } from '../lib/sound.ts';
 import { ShareResultButton } from '../components/ShareResultButton.tsx';
@@ -117,15 +117,17 @@ function QuizSession({
     if (!game.preloadUrl || finished) return;
     // Blitz laps the pool, so look ahead with wrap-around instead of slicing past the end.
     const upcoming = [1, 2, 3].map((o) => pool[isBlitz ? (index + o) % pool.length : index + o]);
-    const ahead = [...choices, ...upcoming.filter((i): i is GameItem => Boolean(i))];
+    const ahead = new Set([target, ...(visual ? choices : []), ...upcoming]);
     for (const item of ahead) {
+      if (!item) continue;
       const url = game.preloadUrl(item);
       if (url) {
         const img = new Image();
         img.src = url;
+        void img.decode().catch(() => {});
       }
     }
-  }, [game, choices, pool, index, finished, isBlitz]);
+  }, [game, target, visual, choices, pool, index, finished, isBlitz]);
 
   useEffect(() => {
     if (!finished || recordedRef.current) return;
@@ -226,7 +228,6 @@ function QuizSession({
   }
 
   if (finished) {
-    const ring = 2 * Math.PI * 28;
     return (
       <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]" data-quiz-summary>
         <div className="mx-auto flex h-dvh w-full max-w-md flex-col gap-3 px-4 safe-bottom tabular-nums">
@@ -240,61 +241,23 @@ function QuizSession({
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
             </button>
-            <span className="text-xs font-medium text-[var(--text-muted)]">Session Summary</span>
-            <div className="w-9" />
+            <span className="text-base font-semibold tracking-tight">Session Summary</span>
+            <div className="w-11" />
           </header>
-          <div className="surface-static flex shrink-0 flex-col items-center rounded-2xl px-5 py-4 text-center">
-            <div className="relative flex h-16 w-16 items-center justify-center">
-              <svg viewBox="0 0 64 64" className="absolute inset-0 h-full w-full -rotate-90" aria-hidden="true">
-                <circle cx="32" cy="32" r="28" fill="none" stroke="var(--surface-active)" strokeWidth="4" />
-                <circle
-                  cx="32"
-                  cy="32"
-                  r="28"
-                  fill="none"
-                  stroke={starred ? 'var(--star)' : 'var(--accent)'}
-                  strokeWidth="4"
-                  strokeLinecap="round"
-                  strokeDasharray={ring}
-                  strokeDashoffset={ring * (1 - accuracy / 100)}
-                  className="transition-[stroke-dashoffset] duration-700 ease-out"
-                />
-              </svg>
-              <div
-                className={`animate-star-pop flex h-11 w-11 items-center justify-center rounded-full ${
-                  starred ? 'bg-[var(--star-soft)] text-[var(--star)]' : 'bg-[var(--accent-soft)] text-[var(--accent-strong)]'
-                }`}
-              >
-                {starred ? <Star className="h-5 w-5 fill-current" strokeWidth={1.85} /> : <Sparkles className="h-5 w-5" strokeWidth={1.85} />}
-              </div>
-            </div>
-            <h2 className="mt-3 text-xl font-semibold tracking-tight">{isPractice ? 'Practice complete' : starred ? 'Star earned!' : lives <= 0 ? 'Out of lives' : 'Session complete'}</h2>
-            <p className="mt-1 text-xs text-[var(--text-muted)]">
-              {mode.title} · {packTitle}
-            </p>
-            {!starred && !isPractice && (
-              <p className="mt-2 text-xs text-[var(--text-muted)]">{getStarRequirementHint({ isBlitz, poolLength: pool.length })}</p>
-            )}
-            <div className="mt-5 grid w-full grid-cols-3 gap-2">
-              {[
-                [String(score), 'Score'],
-                [`${accuracy}%`, 'Accuracy'],
-                [String(bestStreak), 'Best Streak'],
-              ].map(([v, l]) => (
-                <div key={l} className="rounded-xl bg-[var(--surface-subtle)] py-3">
-                  <div className="text-lg font-semibold">{v}</div>
-                  <div className="text-[11px] text-[var(--text-muted)]">{l}</div>
-                </div>
-              ))}
-            </div>
-          </div>
+          <QuizResult
+            centered={missed.length === 0}
+            title={isPractice ? 'Practice complete' : starred ? 'Star earned!' : lives <= 0 ? 'Out of lives' : 'Round complete'}
+            subtitle={`${mode.title} · ${packTitle}`}
+            score={score} accuracy={accuracy} best={bestStreak} starred={starred}
+            hint={starred || isPractice ? undefined : getStarRequirementHint({ isBlitz, poolLength: pool.length })}
+          />
           {missed.length > 0 && (
-            <section className="flex min-h-0 flex-col gap-2">
+            <section className="flex min-h-0 flex-1 flex-col gap-2">
               <div className="flex items-center justify-between px-0.5">
-                <h3 className="text-[11px] font-semibold uppercase tracking-wider text-[var(--text-muted)]">Missed ({missed.length})</h3>
+                <h3 className="text-sm font-semibold">Missed ({missed.length})</h3>
                 <span className="text-[11px] text-[var(--text-muted)]">Added to Weak Spots</span>
               </div>
-              <div className="surface-static flex max-h-64 flex-col divide-y divide-[var(--border)] overflow-y-auto rounded-2xl">
+              <div className="surface-static flex flex-col divide-y divide-[var(--border)] overflow-y-auto rounded-2xl">
                 {missed.map((m) => (
                   <button
                     key={m.id}
@@ -316,9 +279,10 @@ function QuizSession({
             </section>
           )}
           {inspectedMissed && (
-            <DetailSheet title={inspectedMissed.name} onClose={() => setInspectedMissed(null)}>
+            <DetailSheet title={inspectedMissed.name} onClose={() => setInspectedMissed(null)}
+              progress={progress[inspectedMissed.id]}
+              items={missed} selected={inspectedMissed} onSelect={setInspectedMissed}>
               {game.renderDetail(inspectedMissed)}
-              <ReferencePager items={missed} selected={inspectedMissed} onSelect={setInspectedMissed} />
             </DetailSheet>
           )}
           <div className="flex flex-col gap-2.5">
@@ -467,18 +431,9 @@ function QuizSession({
           <div key={questionKey} className="question-enter flex w-full flex-col items-center gap-3 px-2 text-center">
             <span className="text-xs font-medium text-[var(--text-muted)]">{mode.question}</span>
             {game.renderFace(target, promptFace, 'prompt')}
-            {isAnswered && (
-              <div
-                role="status"
-                className={`animate-pill-in flex items-center gap-1.5 rounded-full border bg-[var(--surface)] px-3 py-1 text-xs font-semibold ${
-                  wasWrong ? 'border-[var(--error)] text-[var(--error-text)]' : 'border-[var(--success)] text-[var(--success-text)]'
-                }`}
-              >
-                {wasWrong ? <X className="h-3.5 w-3.5" strokeWidth={2.6} /> : <Check className="h-3.5 w-3.5" strokeWidth={2.6} />}
-                {wasWrong ? `It's ${answerLabel(game, mode, target)}` : 'Correct'}
-                <ChevronRight className="size-3.5 shrink-0" />
-              </div>
-            )}
+            <div role="status" className="grid min-h-11 place-items-center">
+              {isAnswered && <Feedback correct={!wasWrong} message={wasWrong ? `It's ${answerLabel(game, mode, target)}` : 'Correct'} />}
+            </div>
           </div>
         </main>
 
@@ -503,8 +458,8 @@ function QuizSession({
                     aria-label={`Choice ${i + 1}: ${game.faceText(c, mode.kind === 'choice' ? mode.answer : 'name')}`}
                     data-choice={c.id}
                     data-correct={isTarget ? 'true' : undefined}
-                    className={`btn-press answer-card-sheen relative flex items-center justify-center rounded-2xl text-center font-medium leading-tight text-balance disabled:cursor-default ${
-                      visual ? 'min-h-0 p-1.5' : mode.kind === 'choice' && mode.choices === 6 ? 'min-h-[52px] px-2.5 py-2 text-sm' : 'min-h-[60px] px-3 py-2.5 text-[15px]'
+                    className={`btn-press answer-card-sheen relative flex items-center justify-center rounded-2xl text-center font-semibold leading-tight text-balance [overflow-wrap:anywhere] disabled:cursor-default ${
+                      visual ? 'min-h-0 p-1.5' : mode.kind === 'choice' && mode.choices === 6 ? 'min-h-[54px] px-6 py-2 text-sm' : 'min-h-[68px] px-6 py-2.5 text-[15px]'
                     } ${
                       showCorrect
                         ? 'bg-[var(--success-soft)] text-[var(--success-text)]'
@@ -522,7 +477,7 @@ function QuizSession({
                     {(showCorrect || showWrong) && (
                       <span
                         aria-hidden="true"
-                        className={`animate-badge-pop absolute right-1.5 top-1.5 flex h-5 w-5 items-center justify-center rounded-full text-[var(--surface)] ${
+                        className={`animate-badge-pop absolute right-1 top-1 flex h-4 w-4 items-center justify-center rounded-full text-[var(--surface)] ${
                           showCorrect ? 'bg-[var(--success-text)]' : 'bg-[var(--error-text)]'
                         }`}
                       >

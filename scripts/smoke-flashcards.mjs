@@ -70,9 +70,14 @@ export async function smokeFlashcards(cdp, navigate, captureShot) {
         type: 'touchMove', touchPoints: [{ x: center.x - step * 27, y: center.y }],
       });
     }
+    await delay(65);
+    assert.equal(await cdp.eval(`document.querySelector('[data-swipe="learn"] [data-hint="learn"]')?.offsetHeight > 0`), true);
+    if (end === 'touchCancel') await captureShot('cars-swipe-light.png');
     await cdp.send('Input.dispatchTouchEvent', { type: end, touchPoints: [] });
   };
   await swipe('touchCancel');
+  await delay(60);
+  assert.equal(await cdp.eval("document.querySelector('[data-swipe]').dataset.swipe"), '');
   assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"), '0');
   await swipe('touchEnd');
   await delay(120);

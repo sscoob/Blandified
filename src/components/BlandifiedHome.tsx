@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarCheck, CalendarDays, ChevronRight, RotateCcw, Settings } from 'lucide-react';
-import { currentStreak, localDateKey } from '../lib/dailyProgress';
+import { currentStreak, dailyWeek, localDateKey } from '../lib/dailyProgress';
 import type { DailyProgress } from '../types';
 import { getGamePackStats, getWeakItems } from '../games/engine.ts';
 import { GAMES } from '../games/registry.ts';
@@ -46,29 +46,28 @@ function GameCard({
   index: number;
   onClick: () => void;
 }) {
-  const pct = total ? Math.round((mastered / total) * 100) : 0;
   return (
     <button
       type="button"
       onClick={onClick}
       data-game-card={id}
-      className="surface-card stagger-item flex w-full items-center gap-4 rounded-3xl p-3.5 text-left"
+      className="surface-card stagger-item flex w-full items-center gap-3.5 rounded-[20px] p-3.5 text-left"
       style={{ ['--stagger-i' as string]: index }}
     >
-      <div className="w-[84px] shrink-0">{cover}</div>
+      <div className="w-[76px] shrink-0">{cover}</div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="truncate text-[17px] font-semibold tracking-tight">{title}</h2>
           <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-dim)]" strokeWidth={2} />
         </div>
-        <p className="line-clamp-2 text-xs leading-snug text-[var(--text-muted)]">{tagline}</p>
+        <p className="text-[13px] leading-snug text-[var(--text-muted)]">{tagline}</p>
         <div className="mt-0.5 flex items-center gap-2">
-          {weak > 0 && <span data-weak-count className="shrink-0 rounded-full bg-amber-500/10 px-2 text-[11px] font-medium text-[var(--text-muted)]">{weak} weak</span>}
-          <div className="h-1 flex-1 overflow-hidden rounded-full bg-[var(--surface-active)]">
-            <div className="h-full w-full origin-left rounded-full bg-[var(--accent)]" style={{ transform: `scaleX(${pct / 100})` }} />
+          {weak > 0 && <span data-weak-count className="shrink-0 rounded-full bg-[var(--star-soft)] px-2 text-[11px] font-semibold text-[var(--star-text)]">{weak} weak</span>}
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-[var(--border-card)]" aria-hidden="true">
+            <div className="h-full rounded-full bg-[var(--accent)]" style={{ width: total && mastered ? `max(4px, ${100 * mastered / total}%)` : 0 }} />
           </div>
-          <span className="tabular-nums text-[11px] text-[var(--text-muted)]">
-            {mastered}/{total}
+          <span className="tabular-nums text-xs font-medium text-[var(--text-muted)]">
+            {mastered}/{total}<span className="sr-only"> mastered</span>
           </span>
         </div>
       </div>
@@ -97,23 +96,33 @@ function DailyCard({ daily, onOpenDaily }: Pick<Props, 'daily' | 'onOpenDaily'>)
   const done = daily?.lastCompletedDate === date;
   const streak = currentStreak(daily, date);
   const Calendar = done ? CalendarCheck : CalendarDays;
+  const week = dailyWeek(daily, date);
   return (
-    <button type="button" data-daily-card onClick={onOpenDaily}
-      className="surface-card flex w-full items-center gap-3 rounded-3xl p-3.5 text-left">
-      <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--accent)]/15 text-[var(--accent-strong)]">
-        <Calendar aria-hidden="true" className="size-6" />
+    <button type="button" data-daily-card data-completed={done} onClick={onOpenDaily}
+      className="surface-card daily-card w-full rounded-[20px] p-4 text-left tabular-nums">
+      <span className="flex items-center gap-3">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--daily-tone)] text-white">
+          <Calendar aria-hidden="true" className="size-6" />
+        </span>
+        <span className="flex-1">
+          <span className="block text-lg font-semibold tracking-tight">Daily Challenge</span>
+          <span className="block text-xs text-[var(--text-muted)]">
+            {done ? <>Completed today{daily.today && ` · ${daily.today.score}/${daily.today.total}`} · {streak}-day streak</>
+              : '10 questions across all 4 games'}
+          </span>
+        </span>
+        {done ? <RotateCcw aria-label="Replay" className="size-5" /> : <ChevronRight aria-hidden className="size-5" />}
       </span>
-      <span className="flex-1">
-        <span className="text-[17px] font-semibold tracking-tight">Daily Challenge</span>
-        <span className="mt-1 block text-xs text-[var(--text-muted)]">
-          {done ? <>Completed today{daily.today && ` · ${daily.today.score}/${daily.today.total}`} · {streak}-day streak</>
-            : <>10 questions across all 4 games{streak > 0 &&
-              <span className="mt-1 block w-fit rounded-full bg-[var(--accent)]/15 px-2 py-0.5 text-[var(--accent-strong)]">{streak}-day streak</span>}</>}
-          {daily && <span className="mt-1 block">Best streak · {daily.bestStreak} {daily.bestStreak === 1 ? 'day' : 'days'}</span>}
+      <span className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-card)] pt-3 text-xs font-medium">
+        <span role="img" aria-label={`Last 7 days, ${week.filter(day => day.completed).length} completed, today last`}
+          className="flex gap-2">
+          {week.map(day => <span key={day.date} title={day.date} data-day={day.date} data-filled={day.completed} />)}
+        </span>
+        <span className="text-[var(--text-muted)]">
+          {!done && streak > 0 && `${streak}-day streak · `}
+          {daily ? `Best streak · ${daily.bestStreak} ${daily.bestStreak === 1 ? 'day' : 'days'}` : 'Last 7 days'}
         </span>
       </span>
-      {done ? <RotateCcw aria-label="Replay" className="size-4 text-[var(--text-muted)]" />
-        : <ChevronRight aria-hidden="true" className="size-4 text-[var(--text-muted)]" />}
     </button>
   );
 }
@@ -186,9 +195,9 @@ export function BlandifiedHome({
         {resume && <ResumeBanner resume={resume} onOpen={onOpenResume} onDismiss={onDismissResume} />}
         {totalWeak > 0 && (
           <button type="button" onClick={() => onReview(review.id)}
-            className="btn-press flex min-h-11 items-center gap-2 px-1 text-sm font-medium">
+            className="surface-card flex min-h-12 items-center gap-1.5 rounded-2xl px-3.5 text-left text-[13px] font-semibold">
             Weak Spots ({totalWeak})
-            <span className="ml-auto text-[var(--accent-strong)]">Review {review.title}</span>
+            <span className="ml-auto text-right text-[var(--accent-strong)]">Review {review.title}</span>
             <ChevronRight className="size-4 text-[var(--accent-strong)]" />
           </button>
         )}
@@ -196,7 +205,7 @@ export function BlandifiedHome({
           weak={atlasWeak}
           id="atlas"
           title="Atlas"
-          tagline={`World flags, capitals and maps for all ${atlasTotal} countries`}
+          tagline="Flags, capitals and maps"
           cover={
             <div className="grid grid-cols-2 gap-1.5">
               {['jp', 'br', 'ph', 'ca'].map((c) => (
@@ -223,7 +232,7 @@ export function BlandifiedHome({
               onClick={() => onOpenGame(g.id)}
             />
           ))}
-        <p className="pt-3 text-center text-xs text-[var(--text-muted)]">Learning games. Free, no ads, works offline.</p>
+        <p className="text-center text-xs text-[var(--text-muted)]">Learning games. Free, no ads, works offline.</p>
       </div>
     </div>
   );

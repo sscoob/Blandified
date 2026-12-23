@@ -1,4 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { ReferencePager } from '../components/ReferenceSearch';
+import { masteryLabel } from './engine';
+import type { ItemProgress } from './types';
 import { createPortal } from 'react-dom';
 import { ArrowLeft, Settings, X } from 'lucide-react';
 import { useFocusTrap } from '../lib/useFocusTrap';
@@ -23,7 +26,16 @@ const SHEET_DISMISS_VELOCITY = 0.5; // px/ms
  * Bottom sheet with backdrop tap, close button, Escape, background scroll lock,
  * swipe-down-to-dismiss on touch and a contained focus loop.
  */
-export function DetailSheet({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+export function DetailSheet<T>({ title, progress, items, selected, onSelect, onClose, children }: {
+  items: readonly T[];
+  selected: T;
+  onSelect: (item: T) => void;
+  title: string;
+  progress: ItemProgress | undefined;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const status = masteryLabel(progress);
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dragRef = useRef<{ id: number; startY: number; startAt: number } | null>(null);
@@ -101,7 +113,7 @@ export function DetailSheet({ title, onClose, children }: { title: string; onClo
           aria-modal="true"
           aria-label={title}
           tabIndex={-1}
-          className="animate-sheet-up surface-static flex max-h-[88dvh] w-full flex-col overflow-y-auto rounded-t-3xl px-4 pt-1 safe-bottom sm:rounded-3xl sm:pb-5"
+          className="animate-sheet-up surface-static flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl px-4 pt-1 safe-bottom sm:rounded-3xl sm:pb-5"
         >
           <div
             className="flex min-h-10 shrink-0 cursor-grab touch-none items-center justify-center sm:hidden"
@@ -115,7 +127,12 @@ export function DetailSheet({ title, onClose, children }: { title: string; onClo
           >
             <span className="pointer-events-none h-1 w-10 rounded-full bg-[var(--text-dim)]/70" />
           </div>
-          <div className="mb-2 flex items-center justify-end">
+          <div className="mb-3 flex shrink-0 items-center justify-between">
+            <span data-mastery={status} className={`rounded-full px-3 py-1 text-xs font-semibold ${
+              status === 'Mastered' ? 'bg-[var(--success-soft)] text-[var(--success-text)]'
+                : status === 'Weak spot' ? 'bg-[var(--star-soft)] text-[var(--star-text)]'
+                  : 'bg-[var(--surface-active)] text-[var(--text-muted)]'
+            }`}>{status}</span>
             <button
               ref={closeRef}
               type="button"
@@ -126,7 +143,10 @@ export function DetailSheet({ title, onClose, children }: { title: string; onClo
               <X className="h-4 w-4" strokeWidth={2} />
             </button>
           </div>
-          {children}
+          <div key={title} className="min-h-0 overflow-y-auto overscroll-contain">
+            {children}
+          </div>
+          <ReferencePager items={items} selected={selected} onSelect={onSelect} />
         </div>
       </div>
     </div>,

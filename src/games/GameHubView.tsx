@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronRight, RotateCcw, Sparkles, Star } from 'lucide-react';
 import { useFocusTrap } from '../lib/useFocusTrap';
-import { gameModeKey, getGamePackStats, getPackItems, getWeakItems } from './engine.ts';
-import type { GameDef, GameProgress } from './types.ts';
+import { gameModeKey, getGamePackStats, getWeakItems } from './engine.ts';
+import type { GameDef, GameItem, GameProgress } from './types.ts';
 import { PageHeader } from './ui.tsx';
 
 interface Props {
   game: GameDef;
+  items: readonly GameItem[];
   packId: string;
   progress: GameProgress;
   onBack: () => void;
@@ -16,7 +17,7 @@ interface Props {
   onOpenSettings: () => void;
 }
 
-export function GameHubView({ game, packId, progress, onBack, onSelectPack, onStartMode, onResetPack, onOpenSettings }: Props) {
+export function GameHubView({ game, items, packId, progress, onBack, onSelectPack, onStartMode, onResetPack, onOpenSettings }: Props) {
   const [confirmReset, setConfirmReset] = useState(false);
   const resetDialogRef = useRef<HTMLDivElement | null>(null);
   const cancelResetRef = useRef<HTMLButtonElement | null>(null);
@@ -26,11 +27,10 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
     activeTab.current?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [packId]);
 
-  const items = useMemo(() => getPackItems(game, packId, progress.items), [game, packId, progress.items]);
   const weak = useMemo(() => getWeakItems(game, progress.items), [game, progress.items]);
   const stats = useMemo(() => getGamePackStats(game, packId, items, progress), [game, packId, items, progress]);
   const all = useMemo(() => getGamePackStats(game, 'all', game.items, progress), [game, progress]);
-  const packs = weak.length
+  const packs = weak.length || packId === 'weak-spots'
     ? [...game.packs, { id: 'weak-spots', title: `Weak Spots (${weak.length})`, subtitle: '', filter: () => false }]
     : game.packs;
   const pack = packs.find((p) => p.id === packId);
@@ -55,8 +55,8 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
         onBack={onBack}
         onOpenSettings={onOpenSettings}
       />
-      <div className="mx-auto flex w-full max-w-xl flex-col gap-5 px-4 pt-4 safe-bottom pb-10">
-        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 pb-1" role="tablist" aria-label="Packs" style={{ scrollbarWidth: 'none' }}>
+      <div className="mx-auto flex w-full max-w-xl flex-col gap-3 px-4 pt-3 safe-bottom pb-10">
+        <div className="-mx-4 flex gap-2 overflow-x-auto px-4 py-1" role="tablist" aria-label="Packs" style={{ scrollbarWidth: 'none' }}>
           {packs.map((p) => {
             const active = p.id === packId;
             return (
@@ -80,18 +80,19 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
         </div>
 
         <div className="surface-static flex flex-col gap-2 rounded-2xl p-3.5">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex items-center justify-between gap-2 text-xs">
             <span className="font-medium text-[var(--text-muted)]">
               {pack?.subtitle || 'Missed items, drilled first'} · {items.length} {items.length === 1 ? game.noun : game.nounPlural}
             </span>
-            <span className="tabular-nums font-medium">
+            <span className="shrink-0 tabular-nums font-medium">
               {stats.stars} / {stats.totalStars} stars
             </span>
           </div>
-          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--surface-active)]">
+          <div role="progressbar" aria-label="Mastery" aria-valuenow={stats.mastered} aria-valuemax={stats.total || 1}
+            className="h-1.5 w-full overflow-hidden rounded-full bg-[var(--border-card)]">
             <div
               className="h-full w-full origin-left rounded-full bg-[var(--accent)] transition-transform duration-500 ease-out"
-              style={{ transform: `scaleX(${stats.percent / 100})` }}
+              style={{ transform: `scaleX(${stats.total ? stats.mastered / stats.total : 0})` }}
             />
           </div>
           <div className="text-[11px] text-[var(--text-dim)] tabular-nums">
@@ -103,7 +104,7 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
           {game.modes.map((m, idx) => {
             const best = progress.modes[gameModeKey(packId, m.id)];
             const scored = m.kind === 'choice' || m.kind === 'locate';
-            const wide = m.kind === 'reference';
+            const wide = m.kind === 'reference' && game.modes.length % 2 === 1;
             return (
               <button
                 key={m.id}
@@ -111,26 +112,26 @@ export function GameHubView({ game, packId, progress, onBack, onSelectPack, onSt
                 disabled={items.length === 0 && m.kind !== 'reference'}
                 onClick={() => onStartMode(packId, m.id)}
                 data-mode={m.id}
-                className={`surface-card stagger-item flex items-center gap-3 rounded-2xl p-3 text-left disabled:opacity-40 ${wide ? 'col-span-2' : ''}`}
+                className={`surface-card stagger-item grid grid-cols-[auto_1fr_auto] items-center gap-x-3 gap-y-2 rounded-2xl px-3.5 py-3 text-left disabled:opacity-40 ${wide ? 'col-span-2' : ''}`}
                 style={{ ['--stagger-i' as string]: idx }}
               >
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface-active)]">
                   <m.icon className="h-[18px] w-[18px]" strokeWidth={1.75} />
                 </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-[13px] font-semibold leading-tight">{m.title}</div>
-                  <div className="truncate text-[11px] text-[var(--text-muted)] tabular-nums">
+                <div className={wide ? 'min-w-0' : 'col-span-3 row-start-2 min-w-0'}>
+                  <div className="text-[14px] font-semibold leading-tight">{m.title}</div>
+                  <div className="mt-1 text-xs text-[var(--text-muted)] tabular-nums">
                     {scored && best ? `Best ${best.bestScore} · ${best.bestAccuracy}%` : m.subtitle}
                   </div>
                 </div>
                 {scored ? (
                   <Star
                     aria-label={best?.starred ? 'Starred' : 'Not starred yet'}
-                    className={`h-4 w-4 shrink-0 ${best?.starred ? 'fill-[var(--star)] text-[var(--star)]' : 'text-[var(--text-dim)]'}`}
+                    className={`col-start-3 row-start-1 h-4 w-4 shrink-0 ${best?.starred ? 'fill-[var(--star)] text-[var(--star)]' : 'text-[var(--text-dim)]'}`}
                     strokeWidth={1.75}
                   />
                 ) : (
-                  <ChevronRight className="h-4 w-4 shrink-0 text-[var(--text-dim)]" strokeWidth={2} />
+                  <ChevronRight className="col-start-3 row-start-1 h-4 w-4 shrink-0 text-[var(--text-dim)]" strokeWidth={2} />
                 )}
               </button>
             );

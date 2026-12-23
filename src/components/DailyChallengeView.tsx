@@ -7,13 +7,14 @@ import { currentStreak, localDateKey } from '../lib/dailyProgress';
 import { playSound, haptic } from '../lib/sound';
 import { feedbackDelay, useQuizTiming } from '../lib/useQuizTiming';
 import { flagUrl } from '../data/countries';
-import type { AppSettings, DailyProgress } from '../types';
+import type { AppSettings, DailyProgress, PersistedData } from '../types';
 import { Flag } from './Flag';
-import { ReferencePager } from './ReferenceSearch';
+import { Feedback, QuizResult } from './QuizResult';
 import { RoundPause } from './RoundPause';
 import { ShareResultButton } from './ShareResultButton';
 
 interface Props {
+  progress: Pick<PersistedData, 'countries' | 'games'>;
   quizPace: AppSettings['quizPace'];
   daily?: DailyProgress;
   soundEnabled: boolean;
@@ -39,7 +40,7 @@ export function DailyChallengeView(props: Props) {
   return <DailyRound key={session} {...props} onReplay={() => setSession(n => n + 1)} />;
 }
 
-function DailyRound({ quizPace, daily, soundEnabled, onAnswer, onComplete, onBack, onReplay }: Props & { onReplay: () => void }) {
+function DailyRound({ progress, quizPace, daily, soundEnabled, onAnswer, onComplete, onBack, onReplay }: Props & { onReplay: () => void }) {
   // Freeze the starting date even if a paused round spans midnight.
   const [date] = useState(() => localDateKey());
   const [practice] = useState(() => daily?.lastCompletedDate === date);
@@ -105,31 +106,33 @@ function DailyRound({ quizPace, daily, soundEnabled, onAnswer, onComplete, onBac
   if (!q) {
     const accuracy = Math.round(score * 100 / total);
     return (
-      <main data-quiz-summary className="app-viewport safe-bottom mx-auto flex max-w-xl flex-col gap-4 px-4">
+      <main data-quiz-summary className="app-viewport safe-bottom mx-auto flex max-w-md flex-col gap-3 px-4">
         <header className="sticky-header -mx-4 flex items-center gap-3 px-4 pb-2">
           <IconButton label="Back to Blandified" onClick={onBack}><ArrowLeft className="size-5" /></IconButton>
           <h1 className="font-semibold">Daily Challenge</h1>
         </header>
-        <div className="py-3 text-center">
-          <h2 className="text-lg font-semibold">{practice ? 'Practice complete' : 'Daily complete'}</h2>
-          <p className="my-3 text-5xl font-semibold tabular-nums">{score}/{total}</p>
-          <p className="text-sm text-[var(--text-muted)]">
-            {date} · {accuracy}%<br />
-            {currentStreak(daily, date)}-day streak · Best streak {daily?.bestStreak ?? 0} {daily?.bestStreak === 1 ? 'day' : 'days'}
-          </p>
-        </div>
-        <section className="min-h-0 flex-1 overflow-y-auto">
-          {missed.length === 0 ? <p className="text-center">Perfect round!</p> : <>
+        <QuizResult daily centered={!missed.length} hint={!missed.length ? 'Perfect round!' : undefined}
+          title={practice ? 'Practice complete' : 'Daily complete'}
+          subtitle={`${date} · ${currentStreak(daily, date)}-day streak`}
+          score={`${score}/${total}`} accuracy={accuracy} best={daily?.bestStreak ?? 0} starred={accuracy === 100} />
+        {missed.length > 0 && (
+          <section className="flex min-h-0 flex-1 flex-col">
             <h3 className="mb-2 text-sm font-semibold">Missed ({missed.length})</h3>
-            {missed.map(item => (
-              <button type="button" key={item.gameId + item.answerId} onClick={() => setDetail(item)}
-                className="flex min-h-12 w-full items-center justify-between gap-3 border-b border-[var(--border)] py-2 text-left text-sm">
-                {item.target.name}{item.gameId === 'atlas' && item.mode === 'capitals' && ` · ${item.target.capital}`}
-                <ChevronRight className="size-4 shrink-0 text-[var(--text-muted)]" />
-              </button>
-            ))}
-          </>}
-        </section>
+            <div className="surface-static divide-y divide-[var(--border)] overflow-y-auto rounded-2xl">
+              {missed.map(item => (
+                <button type="button" key={item.gameId + item.answerId} onClick={() => setDetail(item)}
+                  className="btn-press flex min-h-12 w-full items-center gap-3 px-3.5 py-2 text-left text-sm font-medium active:bg-[var(--surface-active)]">
+                  <span className="w-11 shrink-0">
+                    {item.gameId === 'atlas' ? <Flag code={item.target.code} name={item.target.name} />
+                      : GAME_BY_ID.get(item.gameId)?.renderFace(item.target, item.prompt, 'thumb')}
+                  </span>
+                  {item.target.name}{item.gameId === 'atlas' && item.mode === 'capitals' && ` · ${item.target.capital}`}
+                  <ChevronRight className="ml-auto size-4 shrink-0 text-[var(--text-muted)]" />
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
         <ShareResultButton title={`Daily ${date}`} score={score} total={total} accuracy={accuracy} />
         <div className="grid grid-cols-2 gap-3">
           <button type="button" onClick={onReplay} className="surface-card flex min-h-12 items-center justify-center gap-2 rounded-2xl font-medium">
@@ -137,9 +140,10 @@ function DailyRound({ quizPace, daily, soundEnabled, onAnswer, onComplete, onBac
           </button>
           <button type="button" onClick={onBack} className="btn-press rounded-2xl bg-[var(--accent)] font-semibold text-white">Home</button>
         </div>
-        {detail && <DetailSheet title={detail.target.name} onClose={() => setDetail(null)}>
+        {detail && <DetailSheet items={missed} selected={detail} onSelect={setDetail}
+          progress={detail.gameId === 'atlas' ? progress.countries[detail.answerId] : progress.games[detail.gameId]?.items[detail.answerId]}
+          title={detail.target.name} onClose={() => setDetail(null)}>
           <MissedDetail item={detail} />
-          <ReferencePager items={missed} selected={detail} onSelect={setDetail} />
         </DetailSheet>}
       </main>
     );
@@ -183,9 +187,8 @@ function DailyRound({ quizPace, daily, soundEnabled, onAnswer, onComplete, onBac
         <div role="status" className="grid min-h-12 shrink-0 place-items-center text-sm font-semibold">
           {picked && <button type="button" onClick={() => feedback.finish()}
             aria-label={`${correct ? 'Correct' : 'Incorrect'}. ${label}. Continue`}
-            className={`flex min-h-11 items-center gap-2 ${correct ? 'text-[var(--success-text)]' : 'text-[var(--error-text)]'}`}>
-            {correct ? <><Check className="size-4" />Correct</> : <>Answer · {label}</>}
-            <ChevronRight className="size-4 shrink-0" />
+            className="btn-press">
+            <Feedback correct={correct} message={correct ? 'Correct' : `Answer · ${label}`} />
           </button>}
         </div>
       </main>
@@ -196,7 +199,7 @@ function DailyRound({ quizPace, daily, soundEnabled, onAnswer, onComplete, onBac
           return (
             <button type="button" key={`${index}-${id}`} disabled={picked !== null} onClick={() => answer(id)}
               data-choice={id} data-correct={id === q.answerId || undefined} aria-label={`Choice ${i + 1}: ${label}`}
-              className={`btn-press flex min-h-[clamp(60px,9dvh,88px)] items-center justify-center gap-1 rounded-2xl border px-2 py-2 text-[15px] leading-tight font-medium text-balance [overflow-wrap:anywhere] ${
+              className={`btn-press answer-card-sheen flex min-h-[clamp(60px,9dvh,88px)] items-center justify-center gap-1 rounded-2xl border px-2 py-2 text-[15px] leading-tight font-semibold text-balance [overflow-wrap:anywhere] ${
                 right ? 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success-text)]'
                   : wrong ? 'border-[var(--error)] bg-[var(--error-soft)] text-[var(--error-text)]'
                   : 'border-[var(--border-card)] bg-[var(--surface)]'

@@ -14,6 +14,9 @@ async function exerciseReference(query, result, route) {
     [...scope.querySelectorAll('button[aria-pressed]')].find((el) => el.textContent.trim().startsWith(prefix));
   const input = document.querySelector('form[role="search"] input');
   check(input?.type === 'search' && input.enterKeyHint === 'search', 'Missing keyboard search field');
+  const measure = document.createElement('canvas').getContext('2d');
+  measure.font = getComputedStyle(input).font;
+  check(measure.measureText(input.placeholder).width <= input.clientWidth, 'Search placeholder clipped');
   const type = async (value) => {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -28,6 +31,11 @@ async function exerciseReference(query, result, route) {
   await frame();
   const sheet = document.querySelector('[role="dialog"]');
   check(sheet && (route.includes('monuments') || sheet.ariaLabel === result), 'Shuffle ignored filtered results');
+  if (route.includes('monuments')) {
+    check(getComputedStyle(sheet.querySelector('img')).objectFit === 'contain', 'Monument detail crops portrait photos');
+  }
+  check(['Unseen', 'Mastered', 'Weak spot'].includes(sheet.querySelector('[data-mastery]')?.textContent), 'Missing mastery');
+  check(/^\d+ \/ \d+$/.test(sheet.querySelector('nav [role=status]')?.textContent), 'Missing pager');
   sheet.querySelector('[aria-label="Close"]').click();
   await frame();
   check([...document.querySelectorAll('button')].some((el) => el.textContent.includes(result)), 'Missing result for ' + query);
@@ -54,6 +62,14 @@ async function exerciseReference(query, result, route) {
     await frame();
     const dialog = document.querySelector('[role="dialog"]');
     check(dialog?.ariaLabel === 'Hydrogen', 'Wrong first list detail');
+    const arrow = async key => {
+      document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
+      await frame();
+    };
+    await arrow('ArrowRight');
+    check(dialog.ariaLabel === 'Helium' && dialog.querySelector('nav [role=status]').textContent === '2 / 118', 'ArrowRight did not page');
+    await arrow('ArrowLeft');
+    check(dialog.ariaLabel === 'Hydrogen', 'ArrowLeft did not page back');
     check(button('Previous', dialog)?.disabled, 'Previous should stop at the first result');
     button('Next', dialog).click();
     await frame();
@@ -62,6 +78,19 @@ async function exerciseReference(query, result, route) {
     await frame();
     check(dialog.ariaLabel === 'Hydrogen', 'Previous lost result order');
     dialog.querySelector('[aria-label="Close"]').click();
+    await frame();
+    const category = document.querySelector('[aria-label="Element category"]');
+    category.value = 'noble-gas';
+    category.dispatchEvent(new Event('change', { bubbles: true }));
+    await frame();
+    const gases = [...document.querySelectorAll('main li button')];
+    check(gases.length > 1 && gases[0].textContent.includes('Helium') && !gases.some(el => el.textContent.includes('Hydrogen')), 'Category did not filter list');
+    filterButton('Mastered').click();
+    await type('zzzzzz');
+    button('Reset filters').click();
+    await frame();
+    check(input.value === '' && !category.value && document.querySelector('[data-periodic-table]'), 'Category reset failed');
+    button('List').click();
     await frame();
     button('Table').click();
     await frame();

@@ -1,10 +1,10 @@
-import { useMemo, useState } from 'react';
+import { memo, useMemo, useState } from 'react';
 import { BookOpen, Clock, Globe2, Grid2x2, Grid3x3, Image as ImageIcon, Layers } from 'lucide-react';
 import rawCredits from '../../data/monument-credits.json';
 import rawMonuments from '../../data/monuments.json';
 import { isItemMastered, matchesSearch } from '../engine.ts';
 import type { FaceRole, GameDef, GameItem, ReferenceProps } from '../types.ts';
-import { randomSelection, ReferenceFilterBar, ReferencePager, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
+import { randomSelection, ReferenceFilterBar, ReferenceSearch, type ReferenceFilter } from '../../components/ReferenceSearch';
 import { DetailSheet, FactList } from '../ui.tsx';
 
 export interface Monument {
@@ -57,7 +57,7 @@ function Photo({ m, role }: { m: Monument; role: FaceRole }) {
       draggable={false}
       loading={role === 'thumb' ? 'lazy' : 'eager'}
       decoding="async"
-      className={`bg-[var(--surface-active)] object-cover ${cls}`}
+      className={`bg-[var(--surface-active)] ${role === 'thumb' ? 'object-cover object-[center_25%]' : 'object-contain'} ${cls}`}
       style={{ border: '1px solid var(--flag-border)' }}
     />
   );
@@ -145,7 +145,7 @@ function Reference({ items, progress }: ReferenceProps) {
   );
   return (
     <div className="flex flex-col gap-3">
-      <ReferenceSearch onRandom={randomSelection(shown, setOpen)} label="Search monuments" placeholder="Monument, city, country, or continent" value={query} onChange={setQuery} />
+      <ReferenceSearch onRandom={randomSelection(shown, setOpen)} label="Search monuments" placeholder="Monument, city or country" value={query} onChange={setQuery} />
       <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
       <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
         {shown.length} of {items.length} monuments
@@ -162,7 +162,7 @@ function Reference({ items, progress }: ReferenceProps) {
               style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 180px' }}
             >
               <Photo m={m} role="thumb" />
-              <div className="px-1 pb-1">
+              <div className="w-full px-1 pb-1">
                 <div className="flex items-center gap-1 text-[13px] font-semibold leading-tight">
                   <span className="truncate">{m.name}</span>
                   {isItemMastered(progress[m.id]) && <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--star)]" aria-label="Mastered" />}
@@ -175,7 +175,7 @@ function Reference({ items, progress }: ReferenceProps) {
       </div>
       {shown.length === 0 && (
         <div className="py-6 text-center text-sm text-[var(--text-muted)]">
-          <p>No monuments match.</p>
+          <p role="status">No matching monuments.</p>
           {(query || filter !== 'all') && (
             <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
               Reset filters
@@ -183,36 +183,43 @@ function Reference({ items, progress }: ReferenceProps) {
           )}
         </div>
       )}
-      <details className="surface-static rounded-2xl px-3.5 py-2.5 text-[11px] text-[var(--text-muted)]">
-        <summary className="cursor-pointer text-xs font-medium">Photo credits</summary>
-        <ul className="mt-2 flex flex-col gap-1.5">
-          {MONUMENTS.map((m) => (
-            <li key={m.id}>
-              <span className="font-medium text-[var(--text)]">{m.name}:</span> {CREDITS[m.id]?.author} ({CREDITS[m.id]?.license},{' '}
-              <a className="underline" href={CREDITS[m.id]?.source} target="_blank" rel="noreferrer">
-                source
-              </a>
-              )
-            </li>
-          ))}
-        </ul>
-      </details>
+      <PhotoCredits />
       {open && (
-        <DetailSheet title={open.name} onClose={() => setOpen(null)}>
+        <DetailSheet title={open.name} onClose={() => setOpen(null)}
+          progress={progress[open.id]}
+          items={shown} selected={open} onSelect={setOpen}>
           {renderDetail(open)}
-          <ReferencePager items={shown} selected={open} onSelect={setOpen} />
         </DetailSheet>
       )}
     </div>
   );
 }
 
+const PhotoCredits = memo(function PhotoCredits() {
+  return (
+    <details className="surface-static rounded-2xl px-3.5 py-2.5 text-[11px] text-[var(--text-muted)]">
+      <summary className="cursor-pointer text-xs font-medium">Photo credits</summary>
+      <ul className="mt-2 flex flex-col gap-1.5">
+        {MONUMENTS.map((m) => (
+          <li key={m.id}>
+            <span className="font-medium text-[var(--text)]">{m.name}:</span> {CREDITS[m.id]?.author} ({CREDITS[m.id]?.license},{' '}
+            <a className="underline" href={CREDITS[m.id]?.source} target="_blank" rel="noreferrer">
+              source
+            </a>
+            )
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+});
+
 function Cover() {
   const ids = ['eiffel-tower', 'taj-mahal', 'moai', 'colosseum'].filter((id) => BY_ID.has(id));
   return (
     <div className="grid grid-cols-2 gap-1.5">
       {ids.map((id) => (
-        <img key={id} src={monumentPhotoUrl(id)} alt="" draggable={false} className="aspect-square w-full rounded-lg object-cover" />
+        <img key={id} src={monumentPhotoUrl(id)} alt="" decoding="async" draggable={false} className="aspect-square w-full rounded-lg object-cover object-[center_25%]" />
       ))}
     </div>
   );
@@ -221,7 +228,7 @@ function Cover() {
 export const monumentsGame: GameDef = {
   id: 'monuments',
   title: 'Famous Monuments',
-  tagline: 'Landmarks of the world: names, countries and stories',
+  tagline: 'Landmarks and their origins',
   noun: 'monument',
   nounPlural: 'monuments',
   items: MONUMENTS,

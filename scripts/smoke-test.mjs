@@ -348,7 +348,7 @@ try {
   await cdp.send('Emulation.setSafeAreaInsetsOverride', { insets: { top: 47, bottom: 34 } });
   await cdp.send('Page.reload');
   await sleep(650);
-  for (const hash of ['#/', '#/play/europe/map-locate', '#/g/elements']) {
+  for (const hash of ['#/', '#/atlas', '#/pack/level-1', '#/daily', '#/play/europe/map-locate', '#/g/elements']) {
     await navigate(hash);
     const controlsClear = await cdp.eval(`[...document.querySelectorAll('header button[aria-label]')].every(b => {
       const r = b.getBoundingClientRect();

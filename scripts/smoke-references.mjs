@@ -77,6 +77,24 @@ async function exerciseReference(query, result, route) {
     button('Previous', dialog).click();
     await frame();
     check(dialog.ariaLabel === 'Hydrogen', 'Previous lost result order');
+    const touch = (type, x, y) => {
+      const body = dialog.querySelector('[data-sheet-body]');
+      const point = new Touch({ identifier: 1, target: body, clientX: x, clientY: y });
+      body.dispatchEvent(new TouchEvent(type, {
+        bubbles: true, cancelable: true,
+        touches: type === 'touchend' ? [] : [point],
+        changedTouches: [point],
+      }));
+    };
+    touch('touchstart', 260, 320); touch('touchend', 110, 325);
+    await frame();
+    check(dialog.ariaLabel === 'Helium', 'Swipe left on detail sheet did not open Next');
+    touch('touchstart', 200, 380); touch('touchend', 205, 220);
+    await frame();
+    check(dialog.ariaLabel === 'Helium', 'Vertical scroll on detail sheet should not page');
+    touch('touchstart', 110, 320); touch('touchend', 260, 325);
+    await frame();
+    check(dialog.ariaLabel === 'Hydrogen', 'Swipe right on detail sheet did not open Previous');
     dialog.querySelector('[aria-label="Close"]').click();
     await frame();
     const category = document.querySelector('[aria-label="Element category"]');

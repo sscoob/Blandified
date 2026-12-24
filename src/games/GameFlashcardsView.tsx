@@ -66,7 +66,7 @@ export function GameFlashcardsView({
     (isKnown: boolean) => {
       if (!card || !flipped || paused || rating.current) return;
       rating.current = true;
-      setLast(index + 1 < deck.length ? { index, review: again, id: card.id, previous: progress[card.id] } : null);
+      setLast({ index, review: again, id: card.id, previous: progress[card.id] });
       onRateCard(card.id, isKnown);
       playSound(isKnown ? 'correct' : 'tap', soundEnabled);
       haptic(isKnown ? 'success' : 'light');
@@ -166,6 +166,16 @@ export function GameFlashcardsView({
               </p>}
             </div>
             <div className="flex w-full flex-col gap-2.5">
+              {last && (
+                <UndoRating enabled={!paused} onUndo={() => {
+                  if (!last || paused || rating.current) return;
+                  onUndo(last.id, last.previous);
+                  setIndex(last.index);
+                  setAgain(last.review);
+                  setFlipped(false);
+                  setLast(null);
+                }} />
+              )}
               {again.length > 0 && (
                 <button
                   type="button"

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { ReferencePager } from '../components/ReferenceSearch';
+import { evaluateSwipeRelease } from '../lib/gestures';
 import { masteryLabel } from './engine';
 import type { ItemProgress } from './types';
 import { createPortal } from 'react-dom';
@@ -39,6 +40,7 @@ export function DetailSheet<T>({ title, progress, items, selected, onSelect, onC
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
   const dragRef = useRef<{ id: number; startY: number; startAt: number } | null>(null);
+  const swipeRef = useRef<{ x: number; y: number; time: number } | null>(null);
   const [dragDy, setDragDy] = useState(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
@@ -99,6 +101,29 @@ export function DetailSheet<T>({ title, progress, items, selected, onSelect, onC
     setDragDy(0);
   };
 
+  const onBodyTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    swipeRef.current = null;
+    const touch = e.touches[0];
+    if (items.length < 2 || e.touches.length !== 1 || !touch) return;
+    if (e.target instanceof Element && e.target.closest('button, a[href], input, select, textarea')) return;
+    swipeRef.current = { x: touch.clientX, y: touch.clientY, time: e.timeStamp };
+  };
+
+  const onBodyTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    const start = swipeRef.current;
+    swipeRef.current = null;
+    const touch = e.changedTouches[0];
+    if (!start || !touch || e.touches.length) return;
+    const dx = touch.clientX - start.x;
+    const decision = evaluateSwipeRelease(dx, dx / Math.max(1, e.timeStamp - start.time), touch.clientY - start.y);
+    if (!decision) return;
+    const idx = items.indexOf(selected);
+    if (idx < 0) return;
+    // Swipe left -> Next item; swipe right -> Previous item.
+    const nextItem = items[idx + (decision === 'learn' ? 1 : -1)];
+    if (nextItem !== undefined) onSelect(nextItem);
+  };
+
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center">
       <div aria-hidden="true" className="animate-backdrop-in absolute inset-0 bg-black/55" onClick={onClose} />
@@ -143,7 +168,14 @@ export function DetailSheet<T>({ title, progress, items, selected, onSelect, onC
               <X className="h-4 w-4" strokeWidth={2} />
             </button>
           </div>
-          <div key={title} className="min-h-0 overflow-y-auto overscroll-contain">
+          <div
+            key={title}
+            data-sheet-body
+            className="min-h-0 overflow-y-auto overscroll-contain"
+            onTouchStart={onBodyTouchStart}
+            onTouchEnd={onBodyTouchEnd}
+            onTouchCancel={() => { swipeRef.current = null; }}
+          >
             {children}
           </div>
           <ReferencePager items={items} selected={selected} onSelect={onSelect} />
@@ -160,7 +192,7 @@ export function IconButton({ label, onClick, children }: { label: string; onClic
       type="button"
       onClick={onClick}
       aria-label={label}
-      className="btn-press flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
+      className="btn-press flex size-11 shrink-0 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
       style={{ border: '1px solid var(--border-card)' }}
     >
       {children}

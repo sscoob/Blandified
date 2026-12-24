@@ -87,21 +87,26 @@ function DailyRound({ progress, quizPace, daily, soundEnabled, onAnswer, onCompl
     });
   }
 
+  const keyStateRef = useRef({ answer, feedback, picked, q });
+  keyStateRef.current = { answer, feedback, picked, q };
+
   useEffect(() => {
     if (!q || onBreak) return;
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
-      const choice = q.choices[Number(event.key) - 1];
-      if (choice) answer(choice.id);
-      if (picked && (event.key === 'Enter' || event.key === ' ')) {
+      if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
+      const cur = keyStateRef.current;
+      const choice = cur.q?.choices[Number(event.key) - 1];
+      if (choice) cur.answer(choice.id);
+      if (cur.picked && (event.key === 'Enter' || event.key === ' ')) {
         if (event.target instanceof Element && event.target.closest('header button')) return;
         event.preventDefault();
-        feedback.finish();
+        cur.feedback.finish();
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  });
+  }, [q, onBreak]);
 
   if (!q) {
     const accuracy = Math.round(score * 100 / total);

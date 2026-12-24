@@ -132,7 +132,7 @@ export function FlashcardsView({
     const duration = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 220;
     setReleaseTransition(duration);
     paintCard((known ? 1 : -1) * (window.innerWidth + 80), 0);
-    setLast(index + 1 < deck.length ? { index, review: reviewCards, id: card.code, previous: progressMap[card.code] } : null);
+    setLast({ index, review: reviewCards, id: card.code, previous: progressMap[card.code] });
     ratingTimerRef.current = window.setTimeout(() => {
       setFlipped(false);
       setIndex((i) => i + 1);
@@ -347,6 +347,17 @@ export function FlashcardsView({
           </div>
 
           <div className="flex flex-col gap-2.5 pb-2">
+            {last && (
+              <UndoRating enabled={!paused} onUndo={() => {
+                if (!last || paused) return;
+                resetMotion();
+                onUndo(last.id, last.previous);
+                setIndex(last.index);
+                setReviewCards(last.review);
+                setFlipped(false);
+                setLast(null);
+              }} />
+            )}
             {reviewCards.length > 0 && (
               <button
                 type="button"

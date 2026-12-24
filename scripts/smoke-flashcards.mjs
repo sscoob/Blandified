@@ -48,8 +48,19 @@ export async function smokeFlashcards(cdp, navigate, captureShot) {
     if (!retry) return 'missing missed-card review';
     retry.click();
     await nextFrame();
-    return progress()?.getAttribute('aria-valuemax') === '1' && document.querySelector('main img')?.getAttribute('src') === firstFlag
-      ? 'ok' : 'incorrect review deck';
+    if (progress()?.getAttribute('aria-valuemax') !== '1' || document.querySelector('main img')?.getAttribute('src') !== firstFlag) {
+      return 'incorrect review deck';
+    }
+    // Rate the final card in the 1-card review deck, then verify Undo works from Deck Complete.
+    document.querySelectorAll('footer button')[1].click();
+    const doneDeadline = performance.now() + 2000;
+    while (!document.querySelector('[aria-label="Undo last rating"]') && performance.now() < doneDeadline) await nextFrame();
+    const finalUndo = document.querySelector('[aria-label="Undo last rating"]');
+    if (!finalUndo) return 'missing undo on final card completion screen';
+    finalUndo.click();
+    await nextFrame();
+    return progress()?.getAttribute('aria-valuenow') === '0' && document.querySelector('main img')?.getAttribute('src') === firstFlag
+      ? 'ok' : 'final-card undo did not restore card';
   })()`);
   assert.equal(retryResult, 'ok');
 

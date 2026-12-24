@@ -103,7 +103,7 @@ export function HomeView({
                 type="button"
                 onClick={onBack}
                 aria-label="Back to Blandified"
-                className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
+                className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
                 style={{ border: '1px solid var(--border-card)' }}
               >
                 <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -122,7 +122,7 @@ export function HomeView({
             type="button"
             onClick={onOpenSettings}
             aria-label="Open Settings"
-            className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
+            className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)] hover:text-[var(--text)]"
             style={{ border: '1px solid var(--border-card)' }}
           >
             <Settings className="h-[18px] w-[18px]" strokeWidth={1.75} />

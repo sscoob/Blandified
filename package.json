@@ -1,7 +1,7 @@
 {
   "name": "blandified",
   "private": true,
-  "version": "2.8.0",
+  "version": "2.9.0",
   "type": "module",
   "scripts": {
     "assets": "node scripts/generate-icons.mjs && node scripts/sync-flags.mjs && node scripts/sync-logos.mjs",

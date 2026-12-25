@@ -324,6 +324,7 @@ function QuizSession({
   if (!target) return null;
   const isAnswered = picked !== null;
   const wasWrong = isAnswered && picked !== target.id;
+  const lostHeart = wasWrong && !isBlitz;
   const progressFrac = isBlitz
     ? timeLeft / BLITZ_SECONDS
     : Math.min(1, (index + (picked ? 1 : 0)) / pool.length);
@@ -385,12 +386,19 @@ function QuizSession({
             ) : (
               <div className="flex items-center gap-1" role="img" aria-label={`${lives} lives left`}>
                 {Array.from({ length: MAX_LIVES }, (_, i) => (
-                  <Heart
-                    key={i}
-                    aria-hidden="true"
-                    className={`h-4 w-4 ${i < lives ? 'fill-current text-[var(--error)]' : 'fill-none text-[var(--text-dim)]'}`}
-                    strokeWidth={1.9}
-                  />
+                  <span key={i} className="relative h-4 w-4 shrink-0" aria-hidden="true">
+                    <Heart
+                      className={`h-full w-full ${i < lives ? 'fill-current text-[var(--error)]' : 'fill-none text-[var(--text-dim)]'}`}
+                      strokeWidth={1.9}
+                    />
+                    {lostHeart && i === lives && (
+                      <Heart
+                        className="animate-heart-loss absolute inset-0 h-full w-full fill-current text-[var(--error)] opacity-0"
+                        style={{ animationFillMode: 'backwards' }}
+                        strokeWidth={1.9}
+                      />
+                    )}
+                  </span>
                 ))}
               </div>
             )}

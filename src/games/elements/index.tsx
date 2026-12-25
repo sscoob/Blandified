@@ -207,18 +207,22 @@ function Reference({ items, progress }: ReferenceProps) {
   const [view, setView] = useState<'table' | 'list'>('table');
   const inPack = useMemo(() => new Set(items.map((i) => i.id)), [items]);
   const search = normalizeSearch(query);
+  const categoryElements = useMemo(
+    () => (category ? ELEMENTS.filter((e) => e.category === category) : ELEMENTS),
+    [category],
+  );
   const filterCounts = useMemo(() => {
     let mastered = 0;
     let weak = 0;
     let unseen = 0;
-    for (const e of ELEMENTS) {
+    for (const e of categoryElements) {
       const p = progress[e.id];
       if (isItemMastered(p)) mastered++;
       if ((p?.weakWeight ?? 0) > 0) weak++;
       if (!p || p.correct + p.wrong === 0) unseen++;
     }
     return { mastered, weak, unseen };
-  }, [progress]);
+  }, [categoryElements, progress]);
   const matches = useMemo(() => {
     const passesFilter = (element: ChemElement) => {
       if (category && element.category !== category) return false;
@@ -269,7 +273,7 @@ function Reference({ items, progress }: ReferenceProps) {
         matches.length ? (
           <>
             <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
-              {matches.length} of {ELEMENTS.length} elements
+              {matches.length} of {categoryElements.length} elements
             </p>
             <ul className="surface-static divide-y divide-[var(--border)] overflow-hidden rounded-2xl">
               {matches.map((e) => (

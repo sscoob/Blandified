@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, Check, ChevronRight, RotateCcw, X } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Flame, RotateCcw, Sparkles, X } from 'lucide-react';
 import { GAME_BY_ID } from '../games/registry';
 import { DetailSheet, FactList, IconButton } from '../games/ui';
 import { generateDaily, type DailyQuestion } from '../lib/daily';
@@ -36,15 +36,38 @@ function MissedDetail({ item }: { item: DailyQuestion }) {
 }
 
 export function DailyChallengeView(props: Props) {
-  const [session, setSession] = useState(0);
-  return <DailyRound key={session} {...props} onReplay={() => setSession(n => n + 1)} />;
+  const [session, setSession] = useState<{ id: number; drill?: readonly DailyQuestion[] }>({ id: 0 });
+  return (
+    <DailyRound
+      key={session.id}
+      {...props}
+      drill={session.drill}
+      onReplay={() => setSession(s => ({ id: s.id + 1 }))}
+      onPracticeMissed={(missed) => setSession(s => ({ id: s.id + 1, drill: missed }))}
+    />
+  );
 }
 
-function DailyRound({ progress, quizPace, daily, soundEnabled, onAnswer, onComplete, onBack, onReplay }: Props & { onReplay: () => void }) {
+function DailyRound({
+  progress,
+  quizPace,
+  daily,
+  soundEnabled,
+  drill,
+  onAnswer,
+  onComplete,
+  onBack,
+  onReplay,
+  onPracticeMissed,
+}: Props & {
+  drill?: readonly DailyQuestion[];
+  onReplay: () => void;
+  onPracticeMissed: (missed: readonly DailyQuestion[]) => void;
+}) {
   // Freeze the starting date even if a paused round spans midnight.
   const [date] = useState(() => localDateKey());
-  const [practice] = useState(() => daily?.lastCompletedDate === date);
-  const [questions] = useState(() => generateDaily(date));
+  const [practice] = useState(() => Boolean(drill) || daily?.lastCompletedDate === date);
+  const [questions] = useState<readonly DailyQuestion[]>(() => (drill?.length ? drill : generateDaily(date)));
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [missed, setMissed] = useState<DailyQuestion[]>([]);
@@ -146,11 +169,28 @@ function DailyRound({ progress, quizPace, daily, soundEnabled, onAnswer, onCompl
           </section>
         )}
         <ShareResultButton title={`Daily ${date}`} score={score} total={total} accuracy={accuracy} />
-        <div className="grid grid-cols-2 gap-3">
+        {missed.length > 0 && (
+          <button
+            type="button"
+            onClick={() => onPracticeMissed(missed)}
+            className="btn-press flex min-h-12 w-full shrink-0 items-center justify-center gap-2 rounded-2xl bg-[var(--accent)] font-semibold text-white"
+          >
+            <Sparkles className="size-4" strokeWidth={2} /> Practice {missed.length} missed
+          </button>
+        )}
+        <div className="grid shrink-0 grid-cols-2 gap-3">
           <button type="button" onClick={onReplay} className="surface-card flex min-h-12 items-center justify-center gap-2 rounded-2xl font-medium">
             <RotateCcw className="size-4" /> Replay
           </button>
-          <button type="button" onClick={onBack} className="btn-press rounded-2xl bg-[var(--accent)] font-semibold text-white">Home</button>
+          <button
+            type="button"
+            onClick={onBack}
+            className={`btn-press min-h-12 rounded-2xl font-semibold ${
+              missed.length > 0 ? 'surface-card text-[var(--text)]' : 'bg-[var(--accent)] text-white'
+            }`}
+          >
+            Home
+          </button>
         </div>
         {detail && <DetailSheet items={missed} selected={detail} onSelect={setDetail}
           progress={detail.gameId === 'atlas' ? progress.countries[detail.answerId] : progress.games[detail.gameId]?.items[detail.answerId]}
@@ -173,6 +213,15 @@ function DailyRound({ progress, quizPace, daily, soundEnabled, onAnswer, onCompl
           <span className="rounded-full bg-[var(--surface)] px-3 py-1.5 text-sm font-medium" data-quiz-counter>
             {practice ? 'Practice' : 'Daily'} · {index + 1}/{total}
           </span>
+          {streak >= 2 && (
+            <span
+              key={streak}
+              className="animate-streak-pop inline-flex items-center gap-0.5 rounded-full bg-[var(--star-soft)] px-1.5 py-0.5 text-[11px] font-semibold leading-none text-[var(--star-text)]"
+            >
+              <Flame className="size-3 fill-current" strokeWidth={2} aria-hidden="true" />
+              {streak}
+            </span>
+          )}
         </RoundPause>
         <span className="flex items-center justify-end gap-1 text-sm tabular-nums" aria-label={`${score} correct`}>
           <Check className="size-4 text-[var(--accent-strong)]" />{score}

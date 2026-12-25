@@ -117,6 +117,36 @@ export async function smokeDaily(cdp, captureShot, sleep) {
   await captureShot('daily-challenge.png');
   const first = await cdp.eval(`(${playDaily})(false)`);
   await captureShot('daily-summary.png');
+  // Practice N missed drill from Daily Summary (keeps official score & streak intact)
+  await cdp.eval(`(async () => {
+    const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
+    const btn = [...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Practice 5 missed');
+    if (!btn) throw new Error('Missing Practice 5 missed button on Daily summary');
+    btn.click();
+    await wait(120);
+    let sawStreak = false;
+    for (let i = 0; i < 5; i++) {
+      const stage = document.querySelector('[data-daily-quiz]');
+      const counter = document.querySelector('[data-quiz-counter]')?.textContent;
+      if (!stage || counter !== 'Practice · ' + (i + 1) + '/5') {
+        throw new Error('Daily missed drill out of sequence: ' + counter);
+      }
+      if (stage.scrollHeight > innerHeight || document.documentElement.scrollHeight > innerHeight) {
+        throw new Error('Daily missed drill overflowed 100dvh');
+      }
+      if (i >= 2 && document.querySelector('header .animate-streak-pop')) sawStreak = true;
+      stage.querySelector('[data-correct]').click();
+      await wait(45);
+      stage.querySelector('main [role="status"] button').click();
+      await wait(70);
+    }
+    if (!sawStreak) throw new Error('Daily streak flame badge did not appear on streak >= 2');
+    const summary = document.querySelector('[data-quiz-summary]');
+    const daily = JSON.parse(localStorage.getItem('atlas-geo-state-v1')).daily;
+    if (!summary?.innerText.includes('5/5') || daily?.today?.score !== 5 || daily?.streak !== 1) {
+      throw new Error('Daily missed drill corrupted official score or streak');
+    }
+  })()`);
   await cdp.eval(`[...document.querySelectorAll('button')].find(b => b.textContent.trim() === 'Replay').click()`);
   await sleep(300);
   const replay = await cdp.eval(`(${playDaily})(true)`);

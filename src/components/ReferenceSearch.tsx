@@ -69,6 +69,12 @@ export function ReferenceSearch({ label, placeholder, value, onChange, onRandom 
         placeholder={placeholder}
         value={value}
         onChange={(event) => onChange(event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== 'Escape') return;
+          event.preventDefault();
+          if (value) onChange('');
+          else input.current?.blur();
+        }}
         className="min-h-11 min-w-0 flex-1 bg-transparent text-base text-[var(--text)] outline-none placeholder:text-[var(--text-dim)] [&::-webkit-search-cancel-button]:appearance-none"
       />
       {value && (

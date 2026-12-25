@@ -1,10 +1,13 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronRight, Flame, Star, X } from 'lucide-react';
 import { currentStreak, dailyCalendar, localDateKey } from '../lib/dailyProgress';
 import { useFocusTrap } from '../lib/useFocusTrap';
 import type { GameId } from '../games/types';
 import type { DailyProgress } from '../types';
+
+const SHEET_DISMISS_PX = 96;
+const SHEET_DISMISS_VELOCITY = 0.5; // px/ms
 
 export interface GameSummaryRow {
   id: GameId | 'atlas';
@@ -23,6 +26,7 @@ interface StatsSheetProps {
   totalItems: number;
   totalWeak: number;
   onSelectGame: (id: GameId | 'atlas') => void;
+  onReviewWeak?: () => void;
   onClose: () => void;
 }
 
@@ -33,13 +37,50 @@ export function StatsSheet({
   totalItems,
   totalWeak,
   onSelectGame,
+  onReviewWeak,
   onClose,
 }: StatsSheetProps) {
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const closeRef = useRef<HTMLButtonElement | null>(null);
+  const dragRef = useRef<{ id: number; startY: number; startAt: number } | null>(null);
+  const [dragDy, setDragDy] = useState(0);
   const onCloseRef = useRef(onClose);
   onCloseRef.current = onClose;
   useFocusTrap(sheetRef, true, closeRef);
+
+  const onGrabberDown = (e: React.PointerEvent<HTMLElement>) => {
+    if (!e.isPrimary || e.button !== 0) return;
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      // Synthetic pointer events in tests or edge touch cancels may not allow capture
+    }
+    dragRef.current = { id: e.pointerId, startY: e.clientY, startAt: e.timeStamp };
+  };
+
+  const onGrabberMove = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    setDragDy(Math.max(0, e.clientY - drag.startY));
+  };
+
+  const onGrabberUp = (e: React.PointerEvent<HTMLElement>) => {
+    const drag = dragRef.current;
+    if (!drag || drag.id !== e.pointerId) return;
+    dragRef.current = null;
+    setDragDy(0);
+    const distance = e.clientY - drag.startY;
+    const velocity = distance / Math.max(1, e.timeStamp - drag.startAt);
+    if (distance >= SHEET_DISMISS_PX || (distance > 32 && velocity > SHEET_DISMISS_VELOCITY)) {
+      onClose();
+    }
+  };
+
+  const onGrabberCancel = (e: React.PointerEvent<HTMLElement>) => {
+    if (dragRef.current?.id !== e.pointerId) return;
+    dragRef.current = null;
+    setDragDy(0);
+  };
 
   useEffect(() => {
     const prev = document.body.style.overflow;
@@ -74,29 +115,45 @@ export function StatsSheet({
         onClick={onClose}
       />
       <div
-        ref={sheetRef}
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="stats-sheet-title"
-        tabIndex={-1}
-        data-stats-sheet
-        className="animate-sheet-up surface-static relative flex max-h-[88dvh] w-full max-w-md flex-col overflow-hidden rounded-t-3xl px-4 pt-3 safe-bottom sm:rounded-3xl sm:pb-5"
+        className={`relative flex w-full max-w-md flex-col ${dragDy === 0 ? 'motion-safe:transition-transform motion-safe:duration-200' : ''}`}
+        style={{ transform: `translate3d(0, ${dragDy}px, 0)` }}
       >
-        <div className="mb-3 flex shrink-0 items-center justify-between">
-          <div>
-            <h2 id="stats-sheet-title" className="text-lg font-semibold tracking-tight">Mastery Overview</h2>
-            <p className="text-xs text-[var(--text-muted)]">All progress stored locally offline</p>
-          </div>
-          <button
-            ref={closeRef}
-            type="button"
-            onClick={onClose}
-            aria-label="Close mastery overview"
-            className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
+        <div
+          ref={sheetRef}
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="stats-sheet-title"
+          tabIndex={-1}
+          data-stats-sheet
+          className="animate-sheet-up surface-static relative flex max-h-[88dvh] w-full flex-col overflow-hidden rounded-t-3xl px-4 pt-1 safe-bottom sm:rounded-3xl sm:pt-3 sm:pb-5"
+        >
+          <div
+            className="flex min-h-10 shrink-0 cursor-grab touch-none items-center justify-center sm:hidden"
+            onPointerDown={onGrabberDown}
+            onPointerMove={onGrabberMove}
+            onPointerUp={onGrabberUp}
+            onPointerCancel={onGrabberCancel}
+            onLostPointerCapture={onGrabberCancel}
+            aria-hidden="true"
+            data-stats-grabber
           >
-            <X className="size-4" strokeWidth={2} />
-          </button>
-        </div>
+            <span className="pointer-events-none h-1 w-10 rounded-full bg-[var(--text-dim)]/70" />
+          </div>
+          <div className="mb-3 flex shrink-0 items-center justify-between">
+            <div>
+              <h2 id="stats-sheet-title" className="text-lg font-semibold tracking-tight">Mastery Overview</h2>
+              <p className="text-xs text-[var(--text-muted)]">All progress stored locally offline</p>
+            </div>
+            <button
+              ref={closeRef}
+              type="button"
+              onClick={onClose}
+              aria-label="Close mastery overview"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface-active)] text-[var(--text-muted)]"
+            >
+              <X className="size-4" strokeWidth={2} />
+            </button>
+          </div>
 
         <div className="flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto overscroll-contain pb-2 tabular-nums">
           {/* Overall Ring + Key Counters */}
@@ -132,9 +189,23 @@ export function StatsSheet({
                     {totalStars}/{maxStars} stars
                   </span>
                   {totalWeak > 0 && (
-                    <span className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-strong)]">
-                      {totalWeak} weak
-                    </span>
+                    onReviewWeak ? (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onClose();
+                          onReviewWeak();
+                        }}
+                        className="btn-press inline-flex items-center gap-0.5 rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-strong)]"
+                      >
+                        {totalWeak} weak
+                        <ChevronRight className="size-3" aria-hidden="true" />
+                      </button>
+                    ) : (
+                      <span className="inline-flex items-center rounded-full bg-[var(--accent-soft)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--accent-strong)]">
+                        {totalWeak} weak
+                      </span>
+                    )
                   )}
                 </div>
               </div>
@@ -212,6 +283,7 @@ export function StatsSheet({
             </div>
           </div>
         </div>
+      </div>
       </div>
     </div>,
     document.body,

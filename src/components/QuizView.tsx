@@ -416,7 +416,7 @@ function QuizSession({
               type="button"
               onClick={leaveQuiz}
               aria-label="Back to Pack"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)]"
               style={{ border: '1px solid var(--border)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -566,7 +566,7 @@ function QuizSession({
               type="button"
               onClick={leaveQuiz}
               aria-label="Exit Quiz"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text)]"
               style={{ border: '1px solid var(--border)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -578,7 +578,7 @@ function QuizSession({
                 onClick={handleHint}
                 disabled={!canUseHint}
                 aria-label={isMapLocate ? 'Focus continent hint' : '50/50 hint'}
-                className="btn-press flex h-9 items-center gap-1 rounded-xl bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--text)] disabled:opacity-35"
+                className="btn-press flex h-11 items-center gap-1 rounded-xl bg-[var(--surface)] px-2.5 text-xs font-semibold text-[var(--text)] disabled:opacity-35"
                 style={{ border: '1px solid var(--border)' }}
               >
                 {isMapLocate ? (
@@ -616,7 +616,7 @@ function QuizSession({
           <div className="flex min-w-0 items-center justify-self-end gap-2">
             {isBlitz ? (
               <div
-                className={`flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold tabular-nums ${
+                className={`flex h-11 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold tabular-nums ${
                   timeLeft <= 10
                     ? 'animate-blitz-urgent bg-[var(--error-soft)] text-[var(--error-text)]'
                     : 'bg-[var(--surface)] text-[var(--text)]'
@@ -650,7 +650,7 @@ function QuizSession({
               type="button"
               onClick={onOpenSettings}
               aria-label="Open Settings"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
               style={{ border: '1px solid var(--border)' }}
             >
               <Settings className="h-4 w-4" strokeWidth={1.75} />
@@ -686,7 +686,7 @@ function QuizSession({
           )}
           {/* Mode: Locate on Map (Interactive Full-Stage Map) */}
           {isMapLocate && (
-            <div className="flex h-full w-full flex-col gap-2.5">
+            <div className="flex min-h-0 w-full flex-1 flex-col gap-2.5">
               <div className="surface-static flex shrink-0 items-center justify-between gap-3 rounded-2xl px-3.5 py-2.5">
                 <div className="flex min-w-0 items-center gap-3">
                   {settings.showFlagInMapLocate && (
@@ -750,11 +750,11 @@ function QuizSession({
 
           {/* Mode: Map Identify */}
           {isMapIdentify && (
-            <div className="flex h-full w-full flex-col gap-2">
+            <div className="flex min-h-0 w-full flex-1 flex-col gap-2">
               <div className="flex shrink-0 items-center justify-between px-0.5 text-xs text-[var(--text-muted)]">
                 <span>Region: {currentTarget.continent}</span>
                 {currentTarget.isMicrostate && (
-                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--accent-strong)]">
+                  <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[11px] leading-4 font-medium text-[var(--accent-strong)]">
                     Microstate Pin
                   </span>
                 )}
@@ -862,8 +862,8 @@ function QuizSession({
                     disabled={isEliminated || selectedCode !== null}
                     onClick={() => handleAnswer(c.code)}
                     aria-label={isFlagChoices ? c.name : undefined}
-                    className={`btn-press answer-card-sheen relative flex items-center justify-center rounded-2xl text-center font-semibold leading-tight text-balance [overflow-wrap:anywhere] disabled:cursor-default
-                      ${isSixChoices ? 'min-h-[54px] text-[13px]' : 'min-h-[68px] text-[15px]'}
+                    className={`btn-press answer-card-sheen relative flex items-center justify-center rounded-2xl text-center font-semibold text-balance [overflow-wrap:anywhere] disabled:cursor-default
+                      ${isSixChoices ? 'min-h-[54px] text-[13px] leading-4' : 'min-h-[68px] text-[15px] leading-[18px]'}
                       ${isFlagChoices ? 'p-2.5' : 'px-7 py-2'}
                       ${isDimmed ? 'opacity-35' : ''}
                       ${showWrong ? 'animate-wrong-shake' : ''}`}

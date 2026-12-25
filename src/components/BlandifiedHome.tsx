@@ -292,6 +292,7 @@ export function BlandifiedHome({
           totalItems={totalItems}
           totalWeak={totalWeak}
           onSelectGame={(id) => (id === 'atlas' ? onOpenAtlas() : onOpenGame(id))}
+          onReviewWeak={totalWeak > 0 ? () => onReview(review.id) : undefined}
           onClose={() => setStatsOpen(false)}
         />
       )}

@@ -53,6 +53,15 @@ async function exerciseReference(query, result, route) {
   clear.click();
   await frame();
   check(input.value === '' && document.activeElement === input, 'Clearing search must restore input focus');
+  // Escape clears non-empty query while keeping focus; second Escape blurs empty input.
+  await type(query);
+  input.focus();
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await frame();
+  check(input.value === '' && document.activeElement === input, 'Escape did not clear search query');
+  input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  await frame();
+  check(document.activeElement !== input, 'Second Escape did not blur empty search input');
   if (route.includes('elements')) {
     button('List').click();
     await frame();
@@ -103,6 +112,11 @@ async function exerciseReference(query, result, route) {
     await frame();
     const gases = [...document.querySelectorAll('main li button')];
     check(gases.length > 1 && gases[0].textContent.includes('Helium') && !gases.some(el => el.textContent.includes('Hydrogen')), 'Category did not filter list');
+    const pillNums = ['Mastered', 'Weak', 'Unseen'].map(prefix => {
+      const m = filterButton(prefix)?.textContent.match(/\((\d+)\)/);
+      return m ? Number(m[1]) : 0;
+    });
+    check(pillNums.reduce((a, b) => a + b, 0) <= gases.length + 1 && Math.max(...pillNums) <= gases.length, 'Category filter counts leaked elements outside category: ' + JSON.stringify(pillNums));
     filterButton('Mastered').click();
     await type('zzzzzz');
     button('Reset filters').click();

@@ -448,6 +448,10 @@ try {
     check(header && getComputedStyle(header).position === 'sticky', 'Quiz header is not sticky');
     check(getComputedStyle(header).display === 'grid', 'Quiz header must use 3-column grid for dead-center counter');
     check(parseFloat(getComputedStyle(header).paddingTop) >= 10, 'Quiz header missing safe-area padding');
+    for (const label of ['Exit Quiz', '50/50 hint', 'Open Settings']) {
+      const r = header.querySelector('[aria-label="' + label + '"]').getBoundingClientRect();
+      check(r.width >= 44 && r.height >= 44, 'Quiz header button too small: ' + label + ' ' + r.width + 'x' + r.height);
+    }
 
     const before = choices();
     check(before.length === 4, 'Expected exactly four choices');
@@ -714,12 +718,19 @@ try {
     throw new Error('Mastery Overview sheet failed to render: ' + JSON.stringify(statsOk));
   }
   await captureShot('stats-sheet.png');
-  await cdp.eval(`document.querySelector('[aria-label="Close mastery overview"]').click()`);
-  await sleep(180);
+  const statsGrabber = await cdp.eval(`(() => {
+    const g = document.querySelector('[data-stats-grabber]');
+    if (!g) return null;
+    const r = g.getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  })()`);
+  if (!statsGrabber) throw new Error('Mastery Overview sheet missing mobile swipe-down grabber');
+  await cdp.drag(statsGrabber.x, statsGrabber.y, statsGrabber.x, statsGrabber.y + 150, 8, 12);
+  await sleep(260);
   if (!(await cdp.eval(`document.querySelector('[data-stats-sheet]') === null`))) {
-    throw new Error('Mastery Overview sheet did not close');
+    throw new Error('Mastery Overview sheet did not dismiss on swipe down');
   }
-  console.log('SMOKE PASS: Mastery Overview sheet renders 4 games and 28-day heatmap');
+  console.log('SMOKE PASS: Mastery Overview sheet renders 4 games, 28-day heatmap, and swipe-down dismiss');
   await smokeDaily(cdp, captureShot, sleep);
   const homeOk = await cdp.eval(`(() => {
     const cards = [...document.querySelectorAll('[data-game-card]')].map(c => c.dataset.gameCard);
@@ -840,6 +851,7 @@ try {
       choices().find(b => b.dataset.correct !== 'true').click();
       await wait(60);
       check(lives() === l - 1, '${game}/${mode}: wrong tap did not cost a life');
+      check(document.querySelectorAll('header .animate-heart-loss').length === 1, '${game}/${mode}: wrong tap missing heart-loss animation');
       check(/It's /.test(document.querySelector('main').innerText), '${game}/${mode}: wrong answer did not reveal the right one');
       check(document.querySelector('[data-correct="true"]').className.includes('success-soft'), 'correct choice not highlighted green');
     })()`);

@@ -117,8 +117,8 @@ function DailyRound({
     });
   }
 
-  const keyStateRef = useRef({ answer, feedback, picked, q });
-  keyStateRef.current = { answer, feedback, picked, q };
+  const keyStateRef = useRef({ answer, feedback, pause, picked, q });
+  keyStateRef.current = { answer, feedback, pause, picked, q };
 
   useEffect(() => {
     if (!q || onBreak) return;
@@ -126,6 +126,11 @@ function DailyRound({
       if (event.defaultPrevented || event.repeat || event.altKey || event.metaKey || event.ctrlKey) return;
       if (event.target instanceof Element && event.target.closest('input, select, textarea, [contenteditable]')) return;
       const cur = keyStateRef.current;
+      if ((event.key === 'p' || event.key === 'P' || event.key === 'Escape') && !document.querySelector('[role="dialog"], dialog[open]')) {
+        event.preventDefault();
+        cur.pause();
+        return;
+      }
       const choice = cur.q?.choices[Number(event.key) - 1];
       if (choice) cur.answer(choice.id);
       if (cur.picked && (event.key === 'Enter' || event.key === ' ')) {

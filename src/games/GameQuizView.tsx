@@ -181,6 +181,15 @@ function QuizSession({
     if (finished) return;
     const onKey = (e: KeyboardEvent) => {
       if (paused || e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (
+        (e.key === 'p' || e.key === 'P' || e.key === 'Escape') &&
+        !document.querySelector('[role="dialog"], dialog[open]') &&
+        !(e.target instanceof Element && e.target.closest('input, select, textarea, [contenteditable]'))
+      ) {
+        e.preventDefault();
+        pause();
+        return;
+      }
       const onControl = e.target instanceof Element && e.target.closest('button, a[href], input, select, textarea, [contenteditable]');
       if (!onControl && (e.key === 'Enter' || e.key === ' ') && picked !== null) {
         e.preventDefault();
@@ -194,7 +203,7 @@ function QuizSession({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [finished, paused, choices, handleAnswer, feedback, picked]);
+  }, [finished, paused, choices, handleAnswer, feedback, picked, pause]);
 
   const restart = (items: readonly GameItem[], practice = false) => {
     setIsPractice(practice);

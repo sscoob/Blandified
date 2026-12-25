@@ -84,7 +84,14 @@ export function GameHubView({ game, items, packId, progress, onBack, onSelectPac
             <span className="font-medium text-[var(--text-muted)]">
               {pack?.subtitle || 'Missed items, drilled first'} · {items.length} {items.length === 1 ? game.noun : game.nounPlural}
             </span>
-            <span className="shrink-0 tabular-nums font-medium">
+            <span
+              className={`inline-flex shrink-0 items-center gap-1 tabular-nums font-medium ${
+                stats.totalStars > 0 && stats.stars === stats.totalStars ? 'text-[var(--star-text)]' : ''
+              }`}
+            >
+              {stats.totalStars > 0 && stats.stars === stats.totalStars && (
+                <Star className="size-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
+              )}
               {stats.stars} / {stats.totalStars} stars
             </span>
           </div>

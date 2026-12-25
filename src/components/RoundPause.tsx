@@ -30,7 +30,7 @@ export function RoundPause({ paused, onPause, onResume, onLeave, details, childr
       <dialog ref={dialog} aria-labelledby="round-paused-title"
         onCancel={(event) => { event.preventDefault(); onResume(); }}
         onClick={(event) => { if (event.target === dialog.current) onResume(); }}
-        className="fixed inset-0 m-auto w-[min(20rem,90vw)] rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 text-center text-[var(--text)] backdrop:bg-black/70">
+        className="animate-modal-pop fixed inset-0 m-auto w-[min(20rem,90vw)] rounded-3xl border border-[var(--border)] bg-[var(--surface)] p-5 text-center text-[var(--text)] backdrop:bg-black/70 backdrop:backdrop-blur-xs">
         <h2 id="round-paused-title" className="text-lg font-semibold">Round paused</h2>
         <p className="my-3 text-sm text-[var(--text-muted)]">{details}</p>
         <button type="button" autoFocus onClick={onResume}

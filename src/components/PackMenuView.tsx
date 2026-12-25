@@ -181,7 +181,16 @@ export function PackMenuView({
         <div className="surface-static flex flex-col gap-2 rounded-2xl p-3.5">
           <div className="flex items-center justify-between text-xs">
             <span className="font-medium text-[var(--text-muted)]">{masteryLabel}</span>
-            <span className="tabular-nums font-medium text-[var(--text)]">
+            <span
+              className={`inline-flex items-center gap-1 tabular-nums font-medium ${
+                stats.totalStars > 0 && stats.starsEarned === stats.totalStars
+                  ? 'text-[var(--star-text)]'
+                  : 'text-[var(--text)]'
+              }`}
+            >
+              {stats.totalStars > 0 && stats.starsEarned === stats.totalStars && (
+                <Star className="size-3.5 fill-[var(--star)] text-[var(--star)]" aria-hidden="true" />
+              )}
               {stats.starsEarned} / {stats.totalStars} stars
             </span>
           </div>

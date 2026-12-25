@@ -27,11 +27,25 @@ export async function smokeFlashcards(cdp, navigate, captureShot) {
   await cdp.eval("document.querySelector('footer button').click()");
   await delay(500);
   await captureShot('flashcard-undo.png');
-  await cdp.eval(undo);
+  // Test keyboard 'u' undo + global Space flip on Atlas Flashcards
+  await cdp.eval(`(() => {
+    document.body.focus();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'u', bubbles: true, cancelable: true }));
+  })()`);
   await delay(150);
   assert.equal(await cdp.eval(flag), original);
   assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').ariaValueNow"), '0');
   assert.deepEqual(await cdp.eval(saved + '.countries'), countries);
+  await cdp.eval(`(() => {
+    document.body.focus();
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+  })()`);
+  await delay(120);
+  assert.equal(await cdp.eval("Boolean(document.querySelector('.flashcard-inner.is-flipped'))"), true, 'Global Space did not flip Atlas flashcard');
+  await cdp.eval(`(() => {
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true, cancelable: true }));
+  })()`);
+  await delay(120);
   const retryResult = await cdp.eval(`(async () => {
     const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
     const progress = () => document.querySelector('[role=progressbar]');
@@ -99,5 +113,28 @@ export async function smokeFlashcards(cdp, navigate, captureShot) {
   assert.equal(await cdp.eval("document.querySelector('[role=progressbar]').ariaValueNow"), '0');
   assert.equal(await cdp.eval(front), originalFront);
   assert.deepEqual(await cdp.eval(saved + '.games.cars.items'), items);
-  console.log('SMOKE PASS: Flashcard rating survival, missed-card review, reviewed counts, and cancelled/committed touch swipes');
+  // Complete Cars flashcards to verify unified Deck Complete stat card + keyboard undo on completion
+  const reachedComplete = await cdp.eval(`(async () => {
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const total = Number(document.querySelector('[role=progressbar]').getAttribute('aria-valuemax'));
+    for (let i = 0; i < total; i++) {
+      document.querySelector('[aria-label="Reveal answer"]').click();
+      await nextFrame();
+      const btns = [...document.querySelectorAll('button')];
+      btns.find(b => b.textContent.trim() === (i === 0 ? 'Still learning' : 'Got it')).click();
+      await nextFrame();
+    }
+    const card = document.querySelector('[data-deck-complete]');
+    return card && card.textContent.includes('Got it') && card.textContent.includes('Still learning') ? total : 0;
+  })()`);
+  assert.ok(reachedComplete > 0, 'Missing unified Deck Complete stat card on GameFlashcardsView');
+  await captureShot('game-flashcards-complete.png');
+  const gameUndoOk = await cdp.eval(`(async () => {
+    const nextFrame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'z', bubbles: true, cancelable: true }));
+    await nextFrame();
+    return document.querySelector('[role=progressbar]')?.getAttribute('aria-valuenow') === String(${reachedComplete} - 1);
+  })()`);
+  assert.equal(gameUndoOk, true, 'keyboard undo from game deck complete failed');
+  console.log('SMOKE PASS: Flashcard rating survival, missed-card review, reviewed counts, keyboard shortcuts, and cancelled/committed touch swipes');
 }

@@ -46,6 +46,11 @@ async function exerciseRound(game, blitz) {
     if (!paused() || time() !== backgroundTime) throw new Error('Returning to the app spent Blitz time before Resume');
     button('Resume round').click();
     await until(() => time() < backgroundTime, 'Blitz timer did not resume');
+    // Keyboard 'p' pauses the active round cleanly.
+    document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'p', bubbles: true, cancelable: true }));
+    await until(paused, 'Keyboard P did not pause the active round');
+    button('Resume round').click();
+    await until(() => !paused(), 'Resume round did not close keyboard-triggered pause');
     return;
   }
 

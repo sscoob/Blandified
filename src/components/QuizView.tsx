@@ -342,6 +342,15 @@ function QuizSession({
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat || e.metaKey || e.ctrlKey || e.altKey) return;
       const target = e.target as HTMLElement | null;
+      if (
+        (e.key === 'p' || e.key === 'P' || e.key === 'Escape') &&
+        !document.querySelector('[role="dialog"], dialog[open]') &&
+        !(target && target.closest('input, select, textarea, [contenteditable]'))
+      ) {
+        e.preventDefault();
+        pause();
+        return;
+      }
       const onControl =
         target &&
         Boolean(target.closest('button, a[href], input, select, textarea, [contenteditable]'));
@@ -370,7 +379,7 @@ function QuizSession({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [finished, isMapLocate, selectedCode, paused, currentChoices, eliminatedCodes, handleAnswer, feedback]);
+  }, [finished, isMapLocate, selectedCode, paused, currentChoices, eliminatedCodes, handleAnswer, feedback, pause]);
 
   const handleHint = () => {
     if (!currentTarget || hintUsed || answerLockedRef.current || isBlitz) return;

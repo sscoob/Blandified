@@ -414,7 +414,9 @@ export function SettingsModal({
                     Private GitHub Gist Sync (Optional)
                   </div>
                   <div className="text-[11px] text-[var(--text-muted)]">
-                    Sync across devices with a GitHub token (gist scope)
+                    {settings.lastGistSync > 0
+                      ? `Last synced ${new Date(settings.lastGistSync).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}`
+                      : 'Sync across devices with a GitHub token (gist scope)'}
                   </div>
                 </div>
                 {gistOpen ? (

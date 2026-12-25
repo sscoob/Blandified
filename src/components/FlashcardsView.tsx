@@ -140,14 +140,26 @@ export function FlashcardsView({
     }, duration);
     // Save on release. Leaving the screen can cancel the exit animation.
     onRateCard(card.code, known);
-    playSound(known ? 'correct' : 'wrong', soundEnabled);
+    playSound(index + 1 >= deck.length ? 'complete' : known ? 'correct' : 'wrong', soundEnabled);
     haptic(known ? 'success' : 'error');
     if (!known) setReviewCards((cards) => [...cards, card]);
   };
 
-  // keyboard handler must always call the newest `rate` without re-binding the listener every render
-  const rateRef = useRef(rate);
-  rateRef.current = rate;
+  const undoLast = () => {
+    if (!last || paused) return;
+    resetMotion();
+    onUndo(last.id, last.previous);
+    setIndex(last.index);
+    setReviewCards(last.review);
+    setFlipped(false);
+    setLast(null);
+  };
+
+  // keyboard handler must always call the newest callbacks without re-binding every render
+  const keyActionsRef = useRef({ rate, flipCard: () => {}, undoLast, hasLast: Boolean(last) });
+  keyActionsRef.current.rate = rate;
+  keyActionsRef.current.undoLast = undoLast;
+  keyActionsRef.current.hasLast = Boolean(last);
 
   const restart = (cards: readonly Country[]) => {
     resetMotion();
@@ -170,6 +182,7 @@ export function FlashcardsView({
     playSound('tap', soundEnabled);
     setFlipped((value) => !value);
   };
+  keyActionsRef.current.flipCard = flipCard;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!e.isPrimary && dragRef.current) {
@@ -246,11 +259,11 @@ export function FlashcardsView({
     snapBack();
   };
 
-  // Desktop keyboard shortcuts: Left = Still learning, Right = Know it
+  // Desktop keyboard shortcuts: Left = Still learning, Right = Know it, Space = Flip, U/Z = Undo
   useEffect(() => {
-    if (paused || done || !card) return;
+    if (paused) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey || e.repeat) return;
       const target = e.target as HTMLElement | null;
       if (
         target &&
@@ -261,12 +274,22 @@ export function FlashcardsView({
       ) {
         return;
       }
-      if (e.key === 'ArrowRight') {
+      if ((e.key === 'u' || e.key === 'U' || e.key === 'z' || e.key === 'Z') && keyActionsRef.current.hasLast) {
         e.preventDefault();
-        rateRef.current(true);
+        keyActionsRef.current.undoLast();
+        return;
+      }
+      if (done || !card) return;
+      if (e.key === ' ') {
+        if (target?.closest('button, a[href], [role="button"]')) return;
+        e.preventDefault();
+        keyActionsRef.current.flipCard();
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        keyActionsRef.current.rate(true);
       } else if (e.key === 'ArrowLeft') {
         e.preventDefault();
-        rateRef.current(false);
+        keyActionsRef.current.rate(false);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -347,17 +370,7 @@ export function FlashcardsView({
           </div>
 
           <div className="flex flex-col gap-2.5 pb-2">
-            {last && (
-              <UndoRating enabled={!paused} onUndo={() => {
-                if (!last || paused) return;
-                resetMotion();
-                onUndo(last.id, last.previous);
-                setIndex(last.index);
-                setReviewCards(last.review);
-                setFlipped(false);
-                setLast(null);
-              }} />
-            )}
+            {last && <UndoRating enabled={!paused} onUndo={undoLast} />}
             {reviewCards.length > 0 && (
               <button
                 type="button"
@@ -541,15 +554,7 @@ export function FlashcardsView({
           </div>
         </main>
 
-        <UndoRating enabled={Boolean(last) && !paused} onUndo={() => {
-          if (!last || paused) return;
-          resetMotion();
-          onUndo(last.id, last.previous);
-          setIndex(last.index);
-          setReviewCards(last.review);
-          setFlipped(false);
-          setLast(null);
-        }} />
+        <UndoRating enabled={Boolean(last) && !paused} onUndo={undoLast} />
         <footer className="grid shrink-0 grid-cols-2 gap-2.5 pt-1">
           <button
             type="button"

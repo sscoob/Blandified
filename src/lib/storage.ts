@@ -306,7 +306,8 @@ export function parseImportPayload(jsonText: string, currentSettings: AppSetting
   const hasKnownCollection =
     isRecord(parsed.countries) ||
     isRecord(parsed.modes) ||
-    isRecord(parsed.games);
+    isRecord(parsed.games) ||
+    (isRecord(parsed.daily) && Array.isArray(parsed.daily.completedDates));
   if (!hasKnownCollection) {
     throw new Error('Invalid Blandified backup format.');
   }

@@ -144,9 +144,11 @@ describe('Daily Challenge', () => {
 describe('Backup safety', () => {
   it('rejects version-only, settings-only and unsupported future backups before replacing progress', () => {
     const { settings } = createEmptyData();
-    for (const payload of ['{"version":1}', '{"settings":{"theme":"light"}}', '{"version":2,"games":{}}']) {
+    for (const payload of ['{"version":1}', '{"settings":{"theme":"light"}}', '{"version":2,"games":{}}', '{"version":1,"daily":{"completedDates":"bad"}}']) {
       expect(() => parseImportPayload(payload, settings)).toThrow('Invalid Blandified backup format.');
     }
+    const dailyOnly = parseImportPayload('{"version":1,"daily":{"completedDates":["2026-12-25"]}}', settings);
+    expect(dailyOnly.daily).toMatchObject({ lastCompletedDate: '2026-12-25', streak: 1, bestStreak: 1 });
   });
 
   it('round-trips the vibration preference and keeps the restore token local', () => {

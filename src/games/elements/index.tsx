@@ -315,15 +315,21 @@ function Reference({ items, progress }: ReferenceProps) {
               ),
             })}
           />
-          <div className="flex flex-wrap gap-x-3 gap-y-1.5 px-0.5">
+          <div className="flex flex-wrap gap-1.5 px-0.5" role="group" aria-label="Filter by element category">
             {(Object.keys(CATEGORY_LABEL) as ElementCategory[]).map((c) => (
-              <span key={c} className="inline-flex items-center gap-1.5 text-[11px] text-[var(--text-muted)]">
-                <span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: `color-mix(in srgb, ${CATEGORY_HUE[c]} 55%, var(--surface))` }} />
+              <button
+                key={c}
+                type="button"
+                data-legend-category={c}
+                onClick={() => setCategory(c)}
+                className="btn-press inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--surface)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-muted)] hover:border-[var(--border-strong)] hover:text-[var(--text)]"
+              >
+                <span className="h-2.5 w-2.5 shrink-0 rounded-[3px]" style={{ background: `color-mix(in srgb, ${CATEGORY_HUE[c]} 65%, var(--surface))` }} />
                 {CATEGORY_LABEL[c]}
-              </span>
+              </button>
             ))}
           </div>
-          <p className="px-0.5 text-[11px] text-[var(--text-dim)]">Tap any element for details. A small amber dot means you have mastered it.</p>
+          <p className="px-0.5 text-[11px] text-[var(--text-dim)]">Tap any element for details, or tap a category to filter. Amber dot = mastered.</p>
         </>
       )}
       {open && (

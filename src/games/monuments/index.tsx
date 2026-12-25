@@ -46,10 +46,11 @@ function Photo({ m, role }: { m: Monument; role: FaceRole }) {
     role === 'prompt'
       ? 'aspect-[4/3] w-full max-w-sm max-h-[38dvh] rounded-2xl shadow-lg'
       : role === 'choice'
-        ? 'aspect-[4/3] h-full w-full rounded-xl'
+        ? 'aspect-[4/3] w-full rounded-xl'
         : role === 'card'
           ? 'aspect-[4/3] w-full rounded-2xl'
           : 'aspect-[4/3] w-full rounded-xl';
+  const fit = role === 'thumb' || role === 'choice' ? 'object-cover object-[center_25%]' : 'object-contain';
   return (
     <img
       src={monumentPhotoUrl(m.id)}
@@ -57,7 +58,7 @@ function Photo({ m, role }: { m: Monument; role: FaceRole }) {
       draggable={false}
       loading={role === 'thumb' ? 'lazy' : 'eager'}
       decoding="async"
-      className={`bg-[var(--surface-active)] ${role === 'thumb' ? 'object-cover object-[center_25%]' : 'object-contain'} ${cls}`}
+      className={`bg-[var(--surface-active)] ${fit} ${cls}`}
       style={{ border: '1px solid var(--flag-border)' }}
     />
   );

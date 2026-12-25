@@ -171,17 +171,28 @@ export function haptic(kind: HapticKind): void {
   }
 }
 
-export function playSound(kind: 'correct' | 'wrong' | 'complete' | 'tap', enabled: boolean): void {
+export function playSound(
+  kind: 'correct' | 'wrong' | 'complete' | 'star' | 'tap',
+  enabled: boolean,
+  streak = 0,
+): void {
   if (!enabled) return;
   // Install the iOS unlock listener the first time the user enables sound.
   ensureUnlockListener();
 
   if (kind === 'correct') {
-    playTone(660, 0.11, 0.06, 'sine', 0);
-    playTone(880, 0.14, 0.05, 'sine', 0.045);
+    // Gentle ascending pitch lift across streaks (capped at +6 semitones so it stays warm).
+    const lift = Math.pow(2, Math.min(streak, 6) / 12);
+    playTone(660 * lift, 0.11, 0.055, 'sine', 0);
+    playTone(880 * lift, 0.14, 0.048, 'sine', 0.045);
   } else if (kind === 'wrong') {
     playTone(210, 0.14, 0.07, 'triangle', 0);
     playTone(165, 0.16, 0.055, 'triangle', 0.06);
+  } else if (kind === 'star') {
+    playTone(523.25, 0.14, 0.05, 'sine', 0);
+    playTone(659.25, 0.14, 0.05, 'sine', 0.065);
+    playTone(783.99, 0.16, 0.055, 'sine', 0.13);
+    playTone(1046.5, 0.28, 0.06, 'sine', 0.195);
   } else if (kind === 'complete') {
     playTone(523.25, 0.14, 0.05, 'sine', 0);
     playTone(659.25, 0.14, 0.05, 'sine', 0.07);

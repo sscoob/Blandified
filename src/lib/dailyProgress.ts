@@ -20,14 +20,35 @@ export function currentStreak(progress: DailyProgress | undefined, date: string)
   return gap === 0 || gap === DAY ? progress.streak : 0;
 }
 
+const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'] as const;
+
+export function weekdayLetter(date: string): string {
+  const day = new Date(Date.parse(date)).getUTCDay();
+  return WEEKDAYS[day] ?? '';
+}
+
 // Use calendar labels, not 24-hour offsets from the user's local clock.
-export function dailyWeek(progress: DailyProgress | undefined, today: string) {
+export function dailyCalendar(progress: DailyProgress | undefined, today: string, days = 7) {
   const dates = new Set(progress?.completedDates);
   const end = Date.parse(today);
-  return Array.from({ length: 7 }, (_, i) => {
-    const date = new Date(end - (6 - i) * DAY).toISOString().slice(0, 10);
-    return { date, completed: dates.has(date) };
+  return Array.from({ length: days }, (_, i) => {
+    const date = new Date(end - (days - 1 - i) * DAY).toISOString().slice(0, 10);
+    return { date, weekday: weekdayLetter(date), completed: dates.has(date), isToday: i === days - 1 };
   });
+}
+
+export function dailyWeek(progress: DailyProgress | undefined, today: string) {
+  return dailyCalendar(progress, today, 7);
+}
+
+export function formatCountdownToMidnight(now = new Date()): string {
+  const midnight = new Date(now);
+  midnight.setHours(24, 0, 0, 0);
+  const totalMins = Math.max(0, Math.floor((midnight.getTime() - now.getTime()) / 60_000));
+  if (totalMins < 1) return '< 1m';
+  const hours = Math.floor(totalMins / 60);
+  const mins = totalMins % 60;
+  return hours > 0 ? `${hours}h ${mins}m` : `${mins}m`;
 }
 
 // Rebuild counters from sorted unique dates, including when restoring a backup.

@@ -214,7 +214,7 @@ function QuizSession({
       accuracy,
       starred,
     });
-    playSound('complete', settings.soundEnabled);
+    playSound(starred ? 'star' : 'complete', settings.soundEnabled);
     haptic('success');
   }, [
     finished,
@@ -271,7 +271,7 @@ function QuizSession({
       onRecordAnswer(currentTarget.code, isCorrect, modeId);
 
       if (isCorrect) {
-        playSound('correct', settings.soundEnabled);
+        playSound('correct', settings.soundEnabled, streak);
         haptic('success');
         setScore((s) => s + 1);
         setStreak(streak + 1);
@@ -618,7 +618,7 @@ function QuizSession({
               <div
                 className={`flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold tabular-nums ${
                   timeLeft <= 10
-                    ? 'bg-[var(--error-soft)] text-[var(--error-text)]'
+                    ? 'animate-blitz-urgent bg-[var(--error-soft)] text-[var(--error-text)]'
                     : 'bg-[var(--surface)] text-[var(--text)]'
                 }`}
                 style={{ border: '1px solid var(--border)' }}

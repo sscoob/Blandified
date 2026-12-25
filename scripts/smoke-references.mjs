@@ -113,6 +113,15 @@ async function exerciseReference(query, result, route) {
     button('Table').click();
     await frame();
     check(document.querySelector('[data-periodic-table]'), 'Table view did not return');
+    const nobleChip = document.querySelector('[data-legend-category="noble-gas"]');
+    check(nobleChip, 'Missing tappable Periodic Table category legend chip');
+    nobleChip.click();
+    await frame();
+    check(category.value === 'noble-gas' && [...document.querySelectorAll('main li button')].some(el => el.textContent.includes('Helium')), 'Legend chip did not filter to noble gases');
+    category.value = '';
+    category.dispatchEvent(new Event('change', { bubbles: true }));
+    await frame();
+    check(document.querySelector('[data-periodic-table]'), 'Clearing category did not restore Periodic Table');
   }
   if (route.includes('/atlas') || route.includes('monuments') || route.includes('cars')) {
     const masteredBtn = filterButton('Mastered');

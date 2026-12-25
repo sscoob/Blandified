@@ -701,6 +701,25 @@ try {
   // ===== Blandified games =====
   await navigate('#/');
   await captureShot('blandified-home-dark.png');
+  // Mastery Overview sheet (28-day heatmap + 4-game breakdown + direct game jump)
+  await cdp.eval(`document.querySelector('[data-mastery-pill]').click()`);
+  await sleep(250);
+  const statsOk = await cdp.eval(`(() => {
+    const sheet = document.querySelector('[data-stats-sheet]');
+    if (!sheet) return null;
+    const days = sheet.querySelectorAll('[data-heatmap-day]').length;
+    return { title: sheet.querySelector('#stats-sheet-title')?.textContent, days, text: sheet.textContent };
+  })()`);
+  if (!statsOk || statsOk.title !== 'Mastery Overview' || statsOk.days !== 28 || !statsOk.text.includes('Atlas')) {
+    throw new Error('Mastery Overview sheet failed to render: ' + JSON.stringify(statsOk));
+  }
+  await captureShot('stats-sheet.png');
+  await cdp.eval(`document.querySelector('[aria-label="Close mastery overview"]').click()`);
+  await sleep(180);
+  if (!(await cdp.eval(`document.querySelector('[data-stats-sheet]') === null`))) {
+    throw new Error('Mastery Overview sheet did not close');
+  }
+  console.log('SMOKE PASS: Mastery Overview sheet renders 4 games and 28-day heatmap');
   await smokeDaily(cdp, captureShot, sleep);
   const homeOk = await cdp.eval(`(() => {
     const cards = [...document.querySelectorAll('[data-game-card]')].map(c => c.dataset.gameCard);

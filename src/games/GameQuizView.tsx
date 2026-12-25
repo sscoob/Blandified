@@ -133,7 +133,7 @@ function QuizSession({
     if (!finished || recordedRef.current) return;
     recordedRef.current = true;
     if (!isPractice) onCompleteSession({ score, total: answered, bestStreak, accuracy, starred });
-    playSound('complete', soundEnabled);
+    playSound(starred ? 'star' : 'complete', soundEnabled);
     haptic('success');
   }, [finished, isPractice, score, answered, bestStreak, accuracy, starred, onCompleteSession, soundEnabled]);
 
@@ -147,7 +147,7 @@ function QuizSession({
       setAnswered((n) => n + 1);
       onRecordAnswer(target.id, correct);
       if (correct) {
-        playSound('correct', soundEnabled);
+        playSound('correct', soundEnabled, streak);
         haptic('success');
         setScore((s) => s + 1);
         setStreak(streak + 1);
@@ -236,7 +236,7 @@ function QuizSession({
               type="button"
               onClick={onBack}
               aria-label="Go Back"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)]"
               style={{ border: '1px solid var(--border-card)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -341,7 +341,7 @@ function QuizSession({
                 onBack();
               }}
               aria-label="Go Back"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)]"
               style={{ border: '1px solid var(--border-card)' }}
             >
               <ArrowLeft className="h-[18px] w-[18px]" strokeWidth={1.9} />
@@ -374,7 +374,7 @@ function QuizSession({
             {isBlitz ? (
               <div
                 className={`flex h-9 items-center gap-1 rounded-xl px-2.5 text-xs font-semibold ${
-                  timeLeft <= 10 ? 'bg-[var(--error-soft)] text-[var(--error-text)]' : 'bg-[var(--surface)] text-[var(--text)]'
+                  timeLeft <= 10 ? 'animate-blitz-urgent bg-[var(--error-soft)] text-[var(--error-text)]' : 'bg-[var(--surface)] text-[var(--text)]'
                 }`}
               >
                 <Timer className="h-3.5 w-3.5" strokeWidth={2} />
@@ -398,7 +398,7 @@ function QuizSession({
               type="button"
               onClick={onOpenSettings}
               aria-label="Open Settings"
-              className="btn-press flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
+              className="btn-press flex size-11 items-center justify-center rounded-xl bg-[var(--surface)] text-[var(--text-muted)]"
               style={{ border: '1px solid var(--border-card)' }}
             >
               <Settings className="h-4 w-4" strokeWidth={1.75} />
@@ -417,7 +417,7 @@ function QuizSession({
 
         <main
           className={`relative flex min-h-0 flex-col items-center justify-center gap-3 overflow-hidden rounded-2xl flag-stage-vignette ${
-            visual || isLocate ? 'shrink-0 py-4' : 'flex-1'
+            isLocate ? 'shrink-0 py-4' : 'flex-1'
           } ${wasWrong ? 'animate-stage-error' : ''}`}
         >
           {isAnswered && (
@@ -437,13 +437,13 @@ function QuizSession({
           </div>
         </main>
 
-        <footer className={`mt-3 pt-1 ${visual || isLocate ? 'flex min-h-0 flex-1 flex-col pb-1' : 'shrink-0'}`}>
+        <footer className={`mt-3 pt-1 ${isLocate ? 'flex min-h-0 flex-1 flex-col justify-center pb-2' : 'shrink-0 pb-1'}`}>
           {isLocate && game.Locator ? (
             <div className="flex min-h-0 flex-1 items-center">
               <game.Locator items={originalPool} targetId={target.id} picked={picked} answered={isAnswered} onPick={handleAnswer} />
             </div>
           ) : (
-            <div className={`grid grid-cols-2 ${visual ? 'h-full grid-rows-2 gap-2.5' : mode.kind === 'choice' && mode.choices === 6 ? 'gap-2' : 'gap-2.5'}`}>
+            <div className={`grid grid-cols-2 ${visual ? 'w-full gap-3' : mode.kind === 'choice' && mode.choices === 6 ? 'gap-2' : 'gap-2.5'}`}>
               {choices.map((c, i) => {
                 const isTarget = c.id === target.id;
                 const isPicked = c.id === picked;
@@ -459,7 +459,13 @@ function QuizSession({
                     data-choice={c.id}
                     data-correct={isTarget ? 'true' : undefined}
                     className={`btn-press answer-card-sheen relative flex items-center justify-center rounded-2xl text-center font-semibold leading-tight text-balance [overflow-wrap:anywhere] disabled:cursor-default ${
-                      visual ? 'min-h-0 p-1.5' : mode.kind === 'choice' && mode.choices === 6 ? 'min-h-[54px] px-6 py-2 text-sm' : 'min-h-[68px] px-6 py-2.5 text-[15px]'
+                      visual
+                        ? game.id === 'cars'
+                          ? 'aspect-square p-4'
+                          : 'p-1.5'
+                        : mode.kind === 'choice' && mode.choices === 6
+                          ? 'min-h-[54px] px-6 py-2 text-sm'
+                          : 'min-h-[68px] px-6 py-2.5 text-[15px]'
                     } ${
                       showCorrect
                         ? 'bg-[var(--success-soft)] text-[var(--success-text)]'

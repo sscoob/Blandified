@@ -48,6 +48,7 @@ function DailyRound({ progress, quizPace, daily, soundEnabled, onAnswer, onCompl
   const [index, setIndex] = useState(0);
   const [picked, setPicked] = useState<string | null>(null);
   const [missed, setMissed] = useState<DailyQuestion[]>([]);
+  const [streak, setStreak] = useState(0);
   const [detail, setDetail] = useState<DailyQuestion | null>(null);
   const locked = useRef(false);
   const q = questions[index];
@@ -73,14 +74,20 @@ function DailyRound({ progress, quizPace, daily, soundEnabled, onAnswer, onCompl
     locked.current = true;
     const correct = id === q.answerId;
     setPicked(id);
-    if (!correct) setMissed(prev => [...prev, q]);
+    if (!correct) {
+      setMissed(prev => [...prev, q]);
+      setStreak(0);
+    } else {
+      setStreak(prev => prev + 1);
+    }
     onAnswer(q, correct);
-    playSound(correct ? 'correct' : 'wrong', soundEnabled);
+    playSound(correct ? 'correct' : 'wrong', soundEnabled, streak);
     haptic(correct ? 'success' : 'error');
+    const nextScore = score + Number(correct);
     // Persist on the final tap, even if the app closes during feedback.
-    if (index + 1 === total && !practice) onComplete(date, score + Number(correct));
+    if (index + 1 === total && !practice) onComplete(date, nextScore);
     feedback.start(feedbackDelay(quizPace, correct, correct ? 550 : 1400), () => {
-      if (index + 1 === total) playSound('complete', soundEnabled);
+      if (index + 1 === total) playSound(nextScore === total ? 'star' : 'complete', soundEnabled);
       setIndex(index + 1);
       setPicked(null);
       locked.current = false;

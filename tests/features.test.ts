@@ -3,7 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { restoreRating } from '../src/lib/flashcardUndo';
 import { feedbackDelay } from '../src/lib/useQuizTiming';
 import { generateDaily } from '../src/lib/daily';
-import { completeDaily, currentStreak, dailyWeek, localDateKey } from '../src/lib/dailyProgress';
+import { completeDaily, currentStreak, dailyCalendar, dailyWeek, formatCountdownToMidnight, localDateKey } from '../src/lib/dailyProgress';
 import { GAMES } from '../src/games/registry';
 import { SOVEREIGN_COUNTRIES } from '../src/data/countries';
 import { getProjectedRegionData } from '../src/lib/mapData';
@@ -343,8 +343,22 @@ it('shows the last seven local dates, including gaps, leap day and an unplayed t
     '2024-02-25', '2024-02-26', '2024-02-27', '2024-02-28', '2024-02-29', '2024-03-01', '2024-03-02',
   ]);
   expect(week.map(day => day.completed)).toEqual([true, false, false, false, true, false, false]);
+  expect(week.map(day => day.weekday)).toEqual(['S', 'M', 'T', 'W', 'T', 'F', 'S']);
+  expect(week.at(-1)?.isToday).toBe(true);
   expect(dailyWeek(undefined, '2025-01-01').some(day => day.completed)).toBe(false);
   expect(dailyWeek(completeDaily(history, '2024-03-02', 10), '2024-03-02').at(-1)?.completed).toBe(true);
+});
+
+it('builds a 28-day activity calendar and formats local countdown to midnight', () => {
+  const history = completeDaily(completeDaily(undefined, '2026-12-01', 8), '2026-12-25', 10);
+  const cal = dailyCalendar(history, '2026-12-25', 28);
+  expect(cal).toHaveLength(28);
+  expect(cal[0]?.date).toBe('2026-11-28');
+  expect(cal.at(-1)).toMatchObject({ date: '2026-12-25', weekday: 'F', completed: true, isToday: true });
+  expect(cal.filter((d) => d.completed)).toHaveLength(2);
+  expect(formatCountdownToMidnight(new Date(2026, 11, 25, 22, 15, 0))).toBe('1h 45m');
+  expect(formatCountdownToMidnight(new Date(2026, 11, 25, 23, 45, 0))).toBe('15m');
+  expect(formatCountdownToMidnight(new Date(2026, 11, 25, 23, 59, 30))).toBe('< 1m');
 });
 
 it('warms one chunk at a time and cancels remaining idle work on navigation', async () => {

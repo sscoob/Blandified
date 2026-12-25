@@ -19,7 +19,7 @@ function logoUrl(item: GameItem) {
 export function Logo({ c, role }: { c: CarBrand; role: FaceRole }) {
   const box = role === 'prompt' ? 'size-44 rounded-3xl shadow-lg'
     : role === 'card' ? 'size-40 rounded-3xl'
-      : role === 'choice' ? 'h-full max-h-28 max-w-full rounded-xl'
+      : role === 'choice' ? 'size-24 sm:size-28 rounded-2xl'
         : 'size-11 rounded-xl';
   return (
     <img className={`aspect-square shrink-0 border border-[var(--flag-border)] ${box}`}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { CalendarCheck, CalendarDays, ChevronRight, RotateCcw, Settings } from 'lucide-react';
-import { currentStreak, dailyWeek, localDateKey } from '../lib/dailyProgress';
+import { currentStreak, dailyWeek, formatCountdownToMidnight, localDateKey } from '../lib/dailyProgress';
 import type { DailyProgress } from '../types';
 import { getGamePackStats, getWeakItems } from '../games/engine.ts';
 import { GAMES } from '../games/registry.ts';
@@ -8,6 +8,7 @@ import type { GameId, GameProgress } from '../games/types.ts';
 import type { ResumePoint } from '../lib/resume';
 import { Flag } from './Flag';
 import { ResumeBanner } from './ResumeBanner';
+import { StatsSheet, type GameSummaryRow } from './StatsSheet';
 
 interface Props {
   daily?: DailyProgress;
@@ -15,6 +16,8 @@ interface Props {
   atlasMastered: number;
   atlasTotal: number;
   atlasWeak: number;
+  atlasStars: number;
+  atlasTotalStars: number;
   onReview: (id: GameId | 'atlas') => void;
   games: Partial<Record<GameId, GameProgress>>;
   resume: ResumePoint | null;
@@ -51,10 +54,10 @@ function GameCard({
       type="button"
       onClick={onClick}
       data-game-card={id}
-      className="surface-card stagger-item flex w-full items-center gap-3.5 rounded-[20px] p-3.5 text-left"
+      className="surface-card group stagger-item flex w-full items-center gap-3.5 rounded-[20px] p-3.5 text-left"
       style={{ ['--stagger-i' as string]: index }}
     >
-      <div className="w-[76px] shrink-0">{cover}</div>
+      <div className="w-[76px] shrink-0 transition-transform duration-200 group-hover:scale-[1.03]">{cover}</div>
       <div className="flex min-w-0 flex-1 flex-col gap-1.5">
         <div className="flex items-center justify-between gap-2">
           <h2 className="truncate text-[17px] font-semibold tracking-tight">{title}</h2>
@@ -76,15 +79,21 @@ function GameCard({
 }
 
 function DailyCard({ daily, onOpenDaily }: Pick<Props, 'daily' | 'onOpenDaily'>) {
-  const [date, setDate] = useState(() => localDateKey());
+  const [now, setNow] = useState(() => new Date());
+  const date = localDateKey(now);
   useEffect(() => {
     let timer: number;
     const refresh = () => {
-      const now = new Date();
-      setDate(localDateKey(now));
-      const midnight = new Date(now).setHours(24, 0, 0, 0);
+      const current = new Date();
+      setNow(current);
+      // Update on the minute when completed so the countdown stays fresh, otherwise wait for midnight.
+      const msToNextMinute = 60_000 - (current.getSeconds() * 1000 + current.getMilliseconds());
+      const midnight = new Date(current).setHours(24, 0, 0, 0);
+      const wait = daily?.lastCompletedDate === localDateKey(current)
+        ? Math.min(msToNextMinute + 250, midnight - current.getTime())
+        : midnight - current.getTime();
       window.clearTimeout(timer);
-      timer = window.setTimeout(refresh, midnight - now.getTime());
+      timer = window.setTimeout(refresh, Math.max(1000, wait));
     };
     refresh();
     document.addEventListener('visibilitychange', refresh);
@@ -92,16 +101,17 @@ function DailyCard({ daily, onOpenDaily }: Pick<Props, 'daily' | 'onOpenDaily'>)
       window.clearTimeout(timer);
       document.removeEventListener('visibilitychange', refresh);
     };
-  }, []);
+  }, [daily?.lastCompletedDate]);
   const done = daily?.lastCompletedDate === date;
   const streak = currentStreak(daily, date);
   const Calendar = done ? CalendarCheck : CalendarDays;
   const week = dailyWeek(daily, date);
+  const nextIn = done ? formatCountdownToMidnight(now) : null;
   return (
     <button type="button" data-daily-card data-completed={done} onClick={onOpenDaily}
       className="surface-card daily-card w-full rounded-[20px] p-4 text-left tabular-nums">
       <span className="flex items-center gap-3">
-        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--daily-tone)] text-white">
+        <span className="grid size-11 shrink-0 place-items-center rounded-2xl bg-[var(--daily-tone)] text-white shadow-sm">
           <Calendar aria-hidden="true" className="size-6" />
         </span>
         <span className="flex-1">
@@ -111,14 +121,22 @@ function DailyCard({ daily, onOpenDaily }: Pick<Props, 'daily' | 'onOpenDaily'>)
               : '10 questions across all 4 games'}
           </span>
         </span>
-        {done ? <RotateCcw aria-label="Replay" className="size-5" /> : <ChevronRight aria-hidden className="size-5" />}
+        {done ? <RotateCcw aria-label="Replay" className="size-5 text-[var(--text-muted)]" /> : <ChevronRight aria-hidden className="size-5 text-[var(--text-dim)]" />}
       </span>
       <span className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-[var(--border-card)] pt-3 text-xs font-medium">
         <span role="img" aria-label={`Last 7 days, ${week.filter(day => day.completed).length} completed, today last`}
-          className="flex gap-2">
-          {week.map(day => <span key={day.date} title={day.date} data-day={day.date} data-filled={day.completed} />)}
+          className="flex items-center gap-2">
+          {week.map(day => (
+            <span key={day.date} className="flex flex-col items-center gap-1">
+              <span title={day.date} data-day={day.date} data-filled={day.completed} data-today={day.isToday || undefined} />
+              <span aria-hidden="true" className={`text-[9px] leading-none ${day.isToday ? 'font-semibold text-[var(--text)]' : 'text-[var(--text-dim)]'}`}>
+                {day.weekday}
+              </span>
+            </span>
+          ))}
         </span>
         <span className="text-[var(--text-muted)]">
+          {nextIn && <>Next in {nextIn} · </>}
           {!done && streak > 0 && `${streak}-day streak · `}
           {daily ? `Best streak · ${daily.bestStreak} ${daily.bestStreak === 1 ? 'day' : 'days'}` : 'Last 7 days'}
         </span>
@@ -133,6 +151,8 @@ export function BlandifiedHome({
   atlasMastered,
   atlasTotal,
   atlasWeak,
+  atlasStars,
+  atlasTotalStars,
   onReview,
   games,
   resume,
@@ -142,6 +162,7 @@ export function BlandifiedHome({
   onOpenGame,
   onOpenSettings,
 }: Props) {
+  const [statsOpen, setStatsOpen] = useState(false);
   const gameStats = useMemo(
     () =>
       GAMES.map((g) => {
@@ -150,20 +171,40 @@ export function BlandifiedHome({
       }),
     [games],
   );
-  const { totalMastered, totalItems, totalWeak, review } = useMemo(() => {
+  const { totalMastered, totalItems, totalWeak, review, summaryRows } = useMemo(() => {
     let totalMastered = atlasMastered;
     let totalItems = atlasTotal;
     let totalWeak = atlasWeak;
     let review: { id: GameId | 'atlas'; title: string; weak: number } =
       { id: 'atlas', title: 'Atlas', weak: atlasWeak };
+    const summaryRows: GameSummaryRow[] = [
+      {
+        id: 'atlas',
+        title: 'Atlas',
+        mastered: atlasMastered,
+        total: atlasTotal,
+        weak: atlasWeak,
+        stars: atlasStars,
+        totalStars: atlasTotalStars,
+      },
+    ];
     for (const { game, stats, weak } of gameStats) {
       totalMastered += stats.mastered;
       totalItems += stats.total;
       totalWeak += weak;
       if (weak > review.weak) review = { id: game.id, title: game.title, weak };
+      summaryRows.push({
+        id: game.id,
+        title: game.title,
+        mastered: stats.mastered,
+        total: stats.total,
+        weak,
+        stars: stats.stars,
+        totalStars: stats.totalStars,
+      });
     }
-    return { totalMastered, totalItems, totalWeak, review };
-  }, [atlasMastered, atlasTotal, atlasWeak, gameStats]);
+    return { totalMastered, totalItems, totalWeak, review, summaryRows };
+  }, [atlasMastered, atlasTotal, atlasWeak, atlasStars, atlasTotalStars, gameStats]);
 
   return (
     <div className="min-h-dvh w-full bg-[var(--bg)] text-[var(--text)]" data-blandified-home>
@@ -171,13 +212,22 @@ export function BlandifiedHome({
         <div className="mx-auto flex w-full max-w-xl items-center justify-between px-4 pb-3">
           <div className="flex items-center gap-2.5">
             <h1 className="text-[22px] font-semibold tracking-tight">Blandified</h1>
-            <span
-              className="tabular-nums inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-2.5 py-0.5 text-xs font-medium text-[var(--text-muted)]"
-              style={{ border: '1px solid var(--border-card)' }}
+            <button
+              type="button"
+              onClick={() => setStatsOpen(true)}
+              aria-label={`Open Mastery Overview: ${totalMastered} of ${totalItems} mastered`}
+              data-mastery-pill
+              className="btn-press group inline-flex min-h-11 items-center"
             >
-              <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-              {totalMastered} / {totalItems}
-            </span>
+              <span
+                className="tabular-nums inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-2.5 py-1 text-xs font-medium text-[var(--text-muted)] transition-colors group-hover:text-[var(--text)]"
+                style={{ border: '1px solid var(--border-card)' }}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                {totalMastered} / {totalItems}
+                <ChevronRight className="size-3 text-[var(--text-dim)]" aria-hidden="true" />
+              </span>
+            </button>
           </div>
           <button
             type="button"
@@ -234,6 +284,17 @@ export function BlandifiedHome({
           ))}
         <p className="text-center text-xs text-[var(--text-muted)]">Learning games. Free, no ads, works offline.</p>
       </div>
+      {statsOpen && (
+        <StatsSheet
+          daily={daily}
+          rows={summaryRows}
+          totalMastered={totalMastered}
+          totalItems={totalItems}
+          totalWeak={totalWeak}
+          onSelectGame={(id) => (id === 'atlas' ? onOpenAtlas() : onOpenGame(id))}
+          onClose={() => setStatsOpen(false)}
+        />
+      )}
     </div>
   );
 }

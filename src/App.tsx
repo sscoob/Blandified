@@ -12,6 +12,7 @@ import { clearResume, readResume, saveResume, type ResumePoint } from './lib/res
 import { primeSound, setHapticsEnabled } from './lib/sound';
 import {
   getPackCountries,
+  getPackStats,
   isCountryMastered,
   modeKey,
   PACK_BY_ID,
@@ -397,8 +398,8 @@ export function App() {
     [updateGame],
   );
 
-  const { atlasMastered, atlasWeak } = useMemo(() => {
-    if (route.view !== 'home') return { atlasMastered: 0, atlasWeak: 0 };
+  const { atlasMastered, atlasWeak, atlasStars, atlasTotalStars } = useMemo(() => {
+    if (route.view !== 'home') return { atlasMastered: 0, atlasWeak: 0, atlasStars: 0, atlasTotalStars: 0 };
     let atlasMastered = 0;
     let atlasWeak = 0;
     for (const c of activeCountries) {
@@ -406,8 +407,9 @@ export function App() {
       if (isCountryMastered(progress)) atlasMastered++;
       if (progress?.weakWeight) atlasWeak++;
     }
-    return { atlasMastered, atlasWeak };
-  }, [route.view, activeCountries, data.countries]);
+    const stats = getPackStats('all', activeCountries, data.countries, data.modes);
+    return { atlasMastered, atlasWeak, atlasStars: stats.starsEarned, atlasTotalStars: stats.totalStars };
+  }, [route.view, activeCountries, data.countries, data.modes]);
 
   // Games other than Atlas keep their own pack selection in memory between visits.
   const gameRoute = route.view === 'game' || route.view === 'game-play' ? route : null;
@@ -525,6 +527,8 @@ export function App() {
         onOpenDaily={() => navigateHash('daily')}
         atlasMastered={atlasMastered}
         atlasWeak={atlasWeak}
+        atlasStars={atlasStars}
+        atlasTotalStars={atlasTotalStars}
         onReview={id => navigateHash(id === 'atlas' ? 'pack/weak-spots' : 'g/' + id + '/weak-spots')}
         atlasTotal={activeCountries.length}
         games={data.games}

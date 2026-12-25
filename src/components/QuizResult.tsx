@@ -12,11 +12,40 @@ interface ResultProps {
   centered?: boolean;
 }
 
+const SPARKS = [
+  { x: -46, y: -22, c: 'var(--star)' },
+  { x: -34, y: -40, c: 'var(--accent-strong)' },
+  { x: 0, y: -48, c: 'var(--success)' },
+  { x: 34, y: -40, c: 'var(--star)' },
+  { x: 46, y: -22, c: 'var(--accent-strong)' },
+  { x: 48, y: 12, c: 'var(--success)' },
+  { x: 32, y: 38, c: 'var(--star)' },
+  { x: -32, y: 38, c: 'var(--accent-strong)' },
+  { x: -48, y: 12, c: 'var(--success)' },
+] as const;
+
 export function QuizResult({ title, subtitle, score, accuracy, best, starred, hint, daily, centered }: ResultProps) {
+  const celebrate = starred || accuracy === 100;
   return (
-    <div data-quiz-result className={`surface-static shrink-0 rounded-[20px] p-4 tabular-nums ${centered ? 'my-auto' : ''}`}>
+    <div data-quiz-result data-celebrate={celebrate || undefined} className={`surface-static shrink-0 rounded-[20px] p-4 tabular-nums ${centered ? 'my-auto' : ''}`}>
       <div className={`flex items-center gap-4 ${centered ? 'flex-col pt-4 text-center' : ''}`}>
         <div className={`relative grid shrink-0 place-items-center ${centered ? 'size-28' : 'size-20'}`}>
+          {celebrate && (
+            <span aria-hidden="true" className="pointer-events-none absolute inset-0 grid place-items-center">
+              {SPARKS.map((s, i) => (
+                <span
+                  key={i}
+                  className="celebrate-spark"
+                  style={{
+                    ['--sx' as string]: `${s.x}px`,
+                    ['--sy' as string]: `${s.y}px`,
+                    ['--sc' as string]: s.c,
+                    animationDelay: `${i * 22}ms`,
+                  }}
+                />
+              ))}
+            </span>
+          )}
           <svg viewBox="0 0 80 80" className="absolute inset-0 size-full -rotate-90" fill="none" strokeWidth="6" aria-hidden>
             <circle cx="40" cy="40" r="35" stroke="var(--border-card)" />
             {accuracy > 0 && <circle cx="40" cy="40" r="35" pathLength="100" className="accuracy-ring"

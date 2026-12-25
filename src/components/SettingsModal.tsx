@@ -436,7 +436,7 @@ export function SettingsModal({
                     onChange={(e) => onUpdateSettings({ gistToken: e.target.value })}
                     placeholder="GitHub Personal Access Token (gist scope)"
                     autoComplete="off"
-                    className="w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
+                    className="min-h-11 w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
                     style={{ border: '1px solid var(--border-card)' }}
                   />
                   <input
@@ -447,7 +447,7 @@ export function SettingsModal({
                     onChange={(e) => onUpdateSettings({ gistId: e.target.value })}
                     placeholder="Gist ID (leave blank on first Push to auto-create)"
                     autoComplete="off"
-                    className="w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
+                    className="min-h-11 w-full rounded-xl bg-[var(--surface)] px-3 py-2 text-[16px] text-[var(--text)] outline-none placeholder:text-[var(--text-dim)]"
                     style={{ border: '1px solid var(--border-card)' }}
                   />
                   <div className="grid grid-cols-2 gap-2">
@@ -455,7 +455,7 @@ export function SettingsModal({
                       type="button"
                       disabled={backupBusy}
                       onClick={handleGistPush}
-                      className="btn-press flex items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] py-2 text-xs font-semibold text-white disabled:opacity-50"
+                      className="btn-press flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[var(--accent)] py-2 text-xs font-semibold text-white disabled:opacity-50"
                     >
                       <CloudUpload className="h-3.5 w-3.5" />
                       Push Backup
@@ -464,7 +464,7 @@ export function SettingsModal({
                       type="button"
                       disabled={backupBusy}
                       onClick={handleGistPull}
-                      className="btn-press flex items-center justify-center gap-1.5 rounded-xl bg-[var(--surface)] py-2 text-xs font-medium text-[var(--text)] disabled:opacity-50"
+                      className="btn-press flex min-h-11 items-center justify-center gap-1.5 rounded-xl bg-[var(--surface)] py-2 text-xs font-medium text-[var(--text)] disabled:opacity-50"
                       style={{ border: '1px solid var(--border-strong)' }}
                     >
                       <CloudDownload className="h-3.5 w-3.5" />

@@ -62,33 +62,57 @@ function renderDetail(item: GameItem) {
 function Reference({ items, progress }: ReferenceProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ReferenceFilter>('all');
+  const [kind, setKind] = useState('');
   const [open, setOpen] = useState<GameItem | null>(null);
+  const kinds = useMemo(
+    () => [...new Set(items.map((i) => car(i).kind))],
+    [items],
+  );
+  const kindItems = useMemo(
+    () => (kind ? items.filter((i) => car(i).kind === kind) : items),
+    [items, kind],
+  );
   const filterCounts = useMemo(() => {
     let mastered = 0;
     let weak = 0;
     let unseen = 0;
-    for (const i of items) {
+    for (const i of kindItems) {
       const p = progress[i.id];
       if (isItemMastered(p)) mastered++;
       if ((p?.weakWeight ?? 0) > 0) weak++;
       if (!p || p.correct + p.wrong === 0) unseen++;
     }
     return { mastered, weak, unseen };
-  }, [items, progress]);
+  }, [kindItems, progress]);
   const shown = useMemo(
     () =>
-      items.filter((i) => {
+      kindItems.filter((i) => {
         const p = progress[i.id];
         if (filter === 'mastered' && !isItemMastered(p)) return false;
         if (filter === 'weak' && (p?.weakWeight ?? 0) === 0) return false;
         if (filter === 'unseen' && p && p.correct + p.wrong > 0) return false;
         return matchesSearch(carsGame, i, query, ['country', 'kind']);
       }),
-    [items, progress, filter, query],
+    [kindItems, progress, filter, query],
   );
   return (
     <div className="flex flex-col gap-3">
       <ReferenceSearch onRandom={randomSelection(shown, setOpen)} label="Search brands" placeholder="Brand, country, or vehicle type" value={query} onChange={setQuery} />
+      {kinds.length > 1 && (
+        <select
+          aria-label="Filter by vehicle type"
+          value={kind}
+          onChange={(e) => setKind(e.target.value)}
+          className="min-h-11 w-full rounded-xl border border-[var(--border-card)] bg-[var(--surface)] px-3 text-base text-[var(--text)]"
+        >
+          <option value="">All vehicle types</option>
+          {kinds.map((k) => (
+            <option key={k} value={k}>
+              {k === 'Car' ? 'Cars' : k === 'Truck' ? 'Trucks & buses' : 'Motorcycles & scooters'}
+            </option>
+          ))}
+        </select>
+      )}
       <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
       <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
         {shown.length} of {items.length} brands
@@ -112,8 +136,8 @@ function Reference({ items, progress }: ReferenceProps) {
         {shown.length === 0 && (
           <div className="py-6 text-center text-sm text-[var(--text-muted)]">
             <p role="status">No matching brands.</p>
-            {(query || filter !== 'all') && (
-              <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
+            {(query || filter !== 'all' || kind) && (
+              <button type="button" onClick={() => { setQuery(''); setFilter('all'); setKind(''); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
                 Reset filters
               </button>
             )}

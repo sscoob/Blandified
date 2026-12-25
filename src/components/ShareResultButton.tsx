@@ -47,8 +47,13 @@ export function ShareResultButton(props: ShareResultInput) {
       type="button"
       onClick={onClick}
       aria-live="polite"
-      className="btn-press flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--surface)] py-3 text-sm font-medium text-[var(--text-muted)]"
-      style={{ border: '1px solid var(--border)' }}
+      className={`btn-press flex min-h-12 w-full items-center justify-center gap-2 rounded-2xl border py-3 text-sm font-medium ${
+        state === 'copied'
+          ? 'border-[var(--success)] bg-[var(--success-soft)] text-[var(--success-text)]'
+          : state === 'failed'
+            ? 'border-[var(--error)] bg-[var(--error-soft)] text-[var(--error-text)]'
+            : 'border-[var(--border-card)] bg-[var(--surface)] text-[var(--text-muted)]'
+      }`}
       data-share-result
     >
       {state === 'copied' ? (

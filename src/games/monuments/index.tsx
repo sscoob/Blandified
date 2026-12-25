@@ -120,33 +120,55 @@ function renderDetail(item: GameItem) {
 function Reference({ items, progress }: ReferenceProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ReferenceFilter>('all');
+  const [continent, setContinent] = useState('');
   const [open, setOpen] = useState<GameItem | null>(null);
+  const continents = useMemo(
+    () => [...new Set(items.map((i) => mon(i).continent))].sort((a, b) => a.localeCompare(b)),
+    [items],
+  );
+  const continentItems = useMemo(
+    () => (continent ? items.filter((i) => mon(i).continent === continent) : items),
+    [items, continent],
+  );
   const filterCounts = useMemo(() => {
     let mastered = 0;
     let weak = 0;
     let unseen = 0;
-    for (const i of items) {
+    for (const i of continentItems) {
       const p = progress[i.id];
       if (isItemMastered(p)) mastered++;
       if ((p?.weakWeight ?? 0) > 0) weak++;
       if (!p || p.correct + p.wrong === 0) unseen++;
     }
     return { mastered, weak, unseen };
-  }, [items, progress]);
+  }, [continentItems, progress]);
   const shown = useMemo(
     () =>
-      items.filter((i) => {
+      continentItems.filter((i) => {
         const p = progress[i.id];
         if (filter === 'mastered' && !isItemMastered(p)) return false;
         if (filter === 'weak' && (p?.weakWeight ?? 0) === 0) return false;
         if (filter === 'unseen' && p && p.correct + p.wrong > 0) return false;
         return matchesSearch(monumentsGame, i, query, ['country', 'city', 'continent']);
       }),
-    [items, progress, filter, query],
+    [continentItems, progress, filter, query],
   );
   return (
     <div className="flex flex-col gap-3">
       <ReferenceSearch onRandom={randomSelection(shown, setOpen)} label="Search monuments" placeholder="Monument, city or country" value={query} onChange={setQuery} />
+      {continents.length > 1 && (
+        <select
+          aria-label="Filter by continent"
+          value={continent}
+          onChange={(e) => setContinent(e.target.value)}
+          className="min-h-11 w-full rounded-xl border border-[var(--border-card)] bg-[var(--surface)] px-3 text-base text-[var(--text)]"
+        >
+          <option value="">All continents</option>
+          {continents.map((name) => (
+            <option key={name} value={name}>{name}</option>
+          ))}
+        </select>
+      )}
       <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
       <p role="status" className="px-1 text-xs tabular-nums text-[var(--text-muted)]">
         {shown.length} of {items.length} monuments
@@ -177,8 +199,8 @@ function Reference({ items, progress }: ReferenceProps) {
       {shown.length === 0 && (
         <div className="py-6 text-center text-sm text-[var(--text-muted)]">
           <p role="status">No matching monuments.</p>
-          {(query || filter !== 'all') && (
-            <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
+          {(query || filter !== 'all' || continent) && (
+            <button type="button" onClick={() => { setQuery(''); setFilter('all'); setContinent(''); }} className="mx-auto mt-1 block min-h-11 px-3 text-sm font-medium text-[var(--accent-strong)]">
               Reset filters
             </button>
           )}

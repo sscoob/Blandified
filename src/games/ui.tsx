@@ -105,7 +105,7 @@ export function DetailSheet<T>({ title, progress, items, selected, onSelect, onC
     swipeRef.current = null;
     const touch = e.touches[0];
     if (items.length < 2 || e.touches.length !== 1 || !touch) return;
-    if (e.target instanceof Element && e.target.closest('button, a[href], input, select, textarea')) return;
+    if (e.target instanceof Element && e.target.closest('button, a[href], input, select, textarea, svg[aria-label$=" vector map"], [data-no-sheet-swipe]')) return;
     swipeRef.current = { x: touch.clientX, y: touch.clientY, time: e.timeStamp };
   };
 

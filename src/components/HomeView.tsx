@@ -14,6 +14,7 @@ import {
   DIFFICULTY_PACKS,
   getPackCountries,
   getPackStats,
+  getTrackStats,
   getWeakSpotCountries,
   REGION_PACKS,
 } from '../lib/packs';
@@ -72,6 +73,16 @@ export function HomeView({
 
   const worldStats = useMemo(
     () => getPackStats('all', activeCountries, progressMap, modesMap),
+    [activeCountries, progressMap, modesMap],
+  );
+
+  const capitalsStats = useMemo(
+    () => getTrackStats('capitals', activeCountries, progressMap, modesMap),
+    [activeCountries, progressMap, modesMap],
+  );
+
+  const geoStats = useMemo(
+    () => getTrackStats('geography', activeCountries, progressMap, modesMap),
     [activeCountries, progressMap, modesMap],
   );
 
@@ -281,8 +292,8 @@ export function HomeView({
                 </div>
                 <div>
                   <div className="text-[15px] font-semibold">Capitals</div>
-                  <div className="text-xs text-[var(--text-muted)]">
-                    Country ↔ Capital drills across the world
+                  <div className="text-xs text-[var(--text-muted)] tabular-nums">
+                    {capitalsStats.mastered}/{capitalsStats.total} mastered · {capitalsStats.starsEarned}/{capitalsStats.totalStars} stars
                   </div>
                 </div>
               </div>
@@ -301,8 +312,8 @@ export function HomeView({
                 </div>
                 <div>
                   <div className="text-[15px] font-semibold">World Geography</div>
-                  <div className="text-xs text-[var(--text-muted)]">
-                    Map Identify &amp; interactive Locate on Map
+                  <div className="text-xs text-[var(--text-muted)] tabular-nums">
+                    {geoStats.mastered}/{geoStats.total} mastered · {geoStats.starsEarned}/{geoStats.totalStars} stars
                   </div>
                 </div>
               </div>

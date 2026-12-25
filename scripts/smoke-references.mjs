@@ -138,6 +138,38 @@ async function exerciseReference(query, result, route) {
     check(document.querySelector('[data-periodic-table]'), 'Clearing category did not restore Periodic Table');
   }
   if (route.includes('/atlas') || route.includes('monuments') || route.includes('cars')) {
+    const groupSelect = document.querySelector('select[aria-label^="Filter by "]');
+    check(groupSelect, 'Missing secondary category filter dropdown on ' + route);
+    const targetValue = route.includes('cars') ? 'Truck' : 'Europe';
+    groupSelect.value = targetValue;
+    groupSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    await frame();
+    const filteredText = document.querySelector('[role="status"]')?.textContent ?? '';
+    const m = filteredText.match(/^(\d+) of (\d+)/);
+    check(m && Number(m[1]) > 0 && Number(m[1]) < Number(m[2]), 'Secondary dropdown did not narrow list on ' + route + ': ' + filteredText);
+    if (route.includes('/atlas')) {
+      // L-032: horizontal touch drag on the interactive MapView inside Atlas DetailSheet must NOT flip countries.
+      const firstRow = document.querySelector('.surface-static button');
+      firstRow.click();
+      await frame();
+      const dlg = document.querySelector('[role="dialog"]');
+      const initialCountry = dlg?.ariaLabel;
+      const mapSvg = dlg?.querySelector('svg[aria-label$=" vector map"]');
+      check(initialCountry && mapSvg, 'Atlas detail sheet missing interactive map');
+      const mapSwipe = (type, x, y) => {
+        const pt = new Touch({ identifier: 7, target: mapSvg, clientX: x, clientY: y });
+        mapSvg.dispatchEvent(new TouchEvent(type, {
+          bubbles: true, cancelable: true,
+          touches: type === 'touchend' ? [] : [pt],
+          changedTouches: [pt],
+        }));
+      };
+      mapSwipe('touchstart', 260, 360); mapSwipe('touchend', 100, 360);
+      await frame();
+      check(dlg.ariaLabel === initialCountry, 'Map swipe inside Atlas DetailSheet hijacked pan and paged away from ' + initialCountry);
+      dlg.querySelector('[aria-label="Close"]').click();
+      await frame();
+    }
     const masteredBtn = filterButton('Mastered');
     check(masteredBtn, 'Missing Mastered filter pill on ' + route);
     masteredBtn.click();
@@ -146,7 +178,7 @@ async function exerciseReference(query, result, route) {
     check(resetBtn, 'Missing Reset filters button on ' + route);
     resetBtn.click();
     await frame();
-    check(input.value === '' && filterButton('All')?.getAttribute('aria-pressed') === 'true', 'Must reset query and progress filter on ' + route);
+    check(input.value === '' && groupSelect.value === '' && filterButton('All')?.getAttribute('aria-pressed') === 'true', 'Must reset query, dropdown and progress filter on ' + route);
   }
   if (route.includes('elements')) {
     await type('zzzzzz');

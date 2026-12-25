@@ -27,25 +27,34 @@ export function AtlasView({
 }: AtlasViewProps) {
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<ReferenceFilter>('all');
+  const [continent, setContinent] = useState('');
   const [selected, setSelected] = useState<Country | null>(null);
 
   const byName = useMemo(() => [...packCountries].sort((a, b) => a.name.localeCompare(b.name)), [packCountries]);
+  const continents = useMemo(
+    () => [...new Set(byName.map((c) => c.continent))].sort((a, b) => a.localeCompare(b)),
+    [byName],
+  );
+  const continentPool = useMemo(
+    () => (continent ? byName.filter((c) => c.continent === continent) : byName),
+    [byName, continent],
+  );
   const filterCounts = useMemo(() => {
     let mastered = 0;
     let weak = 0;
     let unseen = 0;
-    for (const c of byName) {
+    for (const c of continentPool) {
       const p = progressMap[c.code];
       if (isCountryMastered(p)) mastered++;
       if ((p?.weakWeight ?? 0) > 0) weak++;
       if (!p || p.correct + p.wrong === 0) unseen++;
     }
     return { mastered, weak, unseen };
-  }, [byName, progressMap]);
+  }, [continentPool, progressMap]);
 
   const filtered = useMemo(() => {
     const q = normalizeSearch(query);
-    return byName.filter((c) => {
+    return continentPool.filter((c) => {
       const p = progressMap[c.code];
       if (filter === 'mastered' && !isCountryMastered(p)) return false;
       if (filter === 'weak' && (p?.weakWeight ?? 0) === 0) return false;
@@ -58,7 +67,7 @@ export function AtlasView({
       if (c.aliases?.some((a) => normalizeSearch(a).includes(q))) return true;
       return false;
     });
-  }, [byName, progressMap, filter, query]);
+  }, [continentPool, progressMap, filter, query]);
 
   const selectedProgress = selected ? progressMap[selected.code] : undefined;
   const selectedTotal = selectedProgress
@@ -111,6 +120,20 @@ export function AtlasView({
           onChange={setQuery}
         />
 
+        {continents.length > 1 && (
+          <select
+            aria-label="Filter by continent"
+            value={continent}
+            onChange={(e) => setContinent(e.target.value)}
+            className="min-h-11 w-full rounded-xl border border-[var(--border-card)] bg-[var(--surface)] px-3 text-base text-[var(--text)]"
+          >
+            <option value="">All continents</option>
+            {continents.map((name) => (
+              <option key={name} value={name}>{name}</option>
+            ))}
+          </select>
+        )}
+
         {/* Filter Pills */}
         <ReferenceFilterBar value={filter} onChange={setFilter} counts={filterCounts} />
 
@@ -119,8 +142,8 @@ export function AtlasView({
           {filtered.length === 0 ? (
             <div className="p-8 text-center text-xs text-[var(--text-muted)]">
               <p role="status">No matching countries.</p>
-              {(query || filter !== 'all') && (
-                <button type="button" onClick={() => { setQuery(''); setFilter('all'); }} className="mx-auto block min-h-11 px-3 text-sm text-[var(--accent-strong)]">
+              {(query || filter !== 'all' || continent) && (
+                <button type="button" onClick={() => { setQuery(''); setFilter('all'); setContinent(''); }} className="mx-auto block min-h-11 px-3 text-sm text-[var(--accent-strong)]">
                   Reset filters
                 </button>
               )}
